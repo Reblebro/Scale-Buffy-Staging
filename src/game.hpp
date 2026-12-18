@@ -2,6 +2,7 @@
 #include "daylight.hpp"
 #include "witness-cover.hpp"
 #include "witness-horror.hpp"
+#include "god-omen.hpp"
 #include "render.hpp"
 #include "north-art.hpp"
 #include "world.hpp"
@@ -178,6 +179,7 @@ class Game {
     std::array<WitnessPart,5> witnessPose() const;
     void refreshWitnessMesh(double dt);
     double witnessCueCooldown{};
+    omen::Director witnessOmens;
     struct Deer {Vec feet{};double heading{},stride{},idle{},fallSpeed{};};
     std::map<Cell,Deer> forestDeer;
     std::set<Cell> consumedDeer;

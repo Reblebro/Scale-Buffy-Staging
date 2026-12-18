@@ -494,6 +494,18 @@ void Game::moveWitness(double dt){
     const bool watched=witness.active && range<=20 && (seen(witness.feet,true) ||
         (witness.uprightTime>0 && seen(witness.feet,false)));
     const bool wedged=witness.horror.mode==dread::Mode::Watch && witness.blockedTime>=2.4 && !watched && !seen(witness.feet,true);
+    // Ambient omens: extra presence cues while "god." stalks, never during feed or concealment.
+    {
+        const auto mode=witness.horror.mode;
+        omen::Input input;
+        input.active=witness.active && combatEnabled && wantsCapture() &&
+            (mode==dread::Mode::Watch || mode==dread::Mode::Hunt);
+        input.watched=watched;
+        input.range=range;
+        const Vec omenOffset=witness.feet-eye;
+        input.pan=length(omenOffset)>1e-9?dot(unit(omenOffset),right):0.0;
+        if(auto cue=witnessOmens.tick(dt,input))witnessSound(cue->pan,cue->strength);
+    }
     witness.wait=std::max(0.0,witness.wait-dt);
     if((!witness.active || (range<3 && !watched && !modernWorld) || wedged) && witness.wait==0){
         for(int attempt=0;attempt<12;attempt++){
