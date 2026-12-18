@@ -362,10 +362,10 @@ void Game::damageWitness(int amount){
 }
 
 void Game::updateWitness(double dt){
-    // Any loss of active capture or combat is a quiet state. Keep the omen
-    // director ticking as inactive so a clip that is still playing is cut
-    // even when the health or capture early returns would skip moveWitness.
-    if(!wantsCapture() || !combatEnabled){
+    // Any loss of active capture, combat or a live witness is a quiet state.
+    // Keep the omen director ticking as inactive so a clip that is still
+    // playing is cut even when the early returns would skip moveWitness.
+    if(!wantsCapture() || !combatEnabled || witnessHealth<=0){
         witnessOmens.tick(dt,omen::Input{});
         if(witnessOmens.justStopped())stopWitnessOmen();
     }

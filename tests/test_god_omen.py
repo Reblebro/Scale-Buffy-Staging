@@ -53,7 +53,7 @@ class GodOmenTests(unittest.TestCase):
         game = (ROOT / "src" / "game-expedition.cpp").read_text()
         keys = (ROOT / "src" / "game.cpp").read_text()
         # Capture loss must tick the director even when updateWitness returns early.
-        self.assertIn("if(!wantsCapture() || !combatEnabled){\n        witnessOmens.tick(dt,omen::Input{});\n        if(witnessOmens.justStopped())stopWitnessOmen();", game)
+        self.assertIn("if(!wantsCapture() || !combatEnabled || witnessHealth<=0){\n        witnessOmens.tick(dt,omen::Input{});\n        if(witnessOmens.justStopped())stopWitnessOmen();", game)
         # Entering pause cuts an omen clip that would otherwise play under the menu.
         self.assertIn("if(paused){\n            witnessOmens.tick(1.0,omen::Input{});\n            stopWitnessOmen();", keys)
 
