@@ -34,15 +34,21 @@ public:
         state_=seed?seed:0x6f6d656e73ULL;
         cooldown_=0.0;
         wasActive_=false;
+        justStopped_=false;
         last_=Kind::None;
     }
 
     double cooldown() const {return cooldown_;}
     Kind last() const {return last_;}
+    // True for the single tick where an active stalk becomes quiet, so the
+    // game can cut an omen clip that is still playing.
+    bool justStopped() const {return justStopped_;}
 
     std::optional<Cue> tick(double dt,const Input& in) {
+        justStopped_=false;
         if(!(dt>0.0) || !std::isfinite(dt))return std::nullopt;
         if(!in.active) {
+            if(wasActive_)justStopped_=true;
             wasActive_=false;
             cooldown_=0.0;
             return std::nullopt;
@@ -128,6 +134,7 @@ private:
     std::uint64_t state_{};
     double cooldown_{};
     bool wasActive_{};
+    bool justStopped_{};
     Kind last_=Kind::None;
 };
 

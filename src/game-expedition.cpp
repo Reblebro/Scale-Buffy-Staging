@@ -504,7 +504,8 @@ void Game::moveWitness(double dt){
         input.range=range;
         const Vec omenOffset=witness.feet-eye;
         input.pan=length(omenOffset)>1e-9?dot(unit(omenOffset),right):0.0;
-        if(auto cue=witnessOmens.tick(dt,input))witnessSound(cue->pan,cue->strength);
+        if(auto cue=witnessOmens.tick(dt,input))witnessOmenSound(cue->pan,cue->strength);
+        else if(witnessOmens.justStopped())stopWitnessOmen();
     }
     witness.wait=std::max(0.0,witness.wait-dt);
     if((!witness.active || (range<3 && !watched && !modernWorld) || wedged) && witness.wait==0){

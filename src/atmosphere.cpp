@@ -504,7 +504,8 @@ void witnessHead(Geometry& shape,Geometry* movingJaw){
     }
 }
 
-void witnessSound(double pan,double strength){
+namespace {
+void queueWitnessClip(int slot,double pan,double strength){
     constexpr int rate=24000,frames=rate*3;
     static std::uint32_t sequence=0;
     const float left=float(0.70-pan*0.27),right=float(0.70+pan*0.27);
@@ -526,7 +527,14 @@ void witnessSound(double pan,double strength){
         const float sample=float(strength*rise*fade*fade*(0.095*pulse+rasp*(0.28*breath+0.036*grain)));
         samples[2*i]=sample*left;samples[2*i+1]=sample*right;
     }
-    queueHorrorClip(1,std::move(samples),2);
+    queueHorrorClip(slot,std::move(samples),2);
+}
+}
+void witnessSound(double pan,double strength){
+    queueWitnessClip(1,pan,strength);
+}
+void witnessOmenSound(double pan,double strength){
+    queueWitnessClip(4,pan,strength);
 }
 
 
@@ -1055,7 +1063,7 @@ struct ForestMixer {
     std::uint64_t samples{};
     double wind{},gain{},target{},voiceTime=10,voicePan{},voiceStrength{};
     struct Clip {std::vector<float> data;std::size_t position{};int channels=1;};
-    std::array<Clip,4> clips; // North, "god.", footsteps, tuxedo kitten
+    std::array<Clip,5> clips; // North, "god.", footsteps, tuxedo kitten, "god." ambient omens
     int identity{};
     bool imitation{},dark{},speech{};
     std::array<std::vector<float>,4> words;
@@ -1122,6 +1130,10 @@ void queueHorrorClip(int slot,std::vector<float> clip,int channels){
     if(active.position<active.data.size())return;
     active={std::move(clip),0,channels};forestMixer.fill();
 }
+}
+void stopWitnessOmen(){
+    auto& clip=forestMixer.clips[4];
+    clip.data.clear();clip.position=0;clip.channels=1;
 }
 void forestAudio(bool enabled,double gain,bool night){
     if(enabled && !forestMixer.open())return;

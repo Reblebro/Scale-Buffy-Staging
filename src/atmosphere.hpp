@@ -10,6 +10,8 @@ void witnessHead(Geometry& shape,Geometry* movingJaw=nullptr);
 Vec witnessSocket(int side);
 void witnessEye(Geometry& shape,bool clouded);
 void witnessSound(double pan,double strength);
+void witnessOmenSound(double pan,double strength);
+void stopWitnessOmen();
 void forestAudio(bool enabled,double gain,bool night);
 // Procedural, soft surface footsteps. Uses the existing bounded SDL mixer.
 void footstepSound(int material,double strength,unsigned alternation);

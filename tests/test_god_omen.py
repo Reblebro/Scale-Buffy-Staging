@@ -24,6 +24,31 @@ class GodOmenTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("PASS: god omen cues", run.stdout)
 
+    def test_god_omen_encounter(self):
+        compiler = shutil.which("c++") or shutil.which("g++")
+        self.assertIsNotNone(compiler, "No C++ compiler available")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "god-omen-encounter"
+            build = subprocess.run(
+                [compiler, "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
+                 "-I", str(ROOT / "src"), str(ROOT / "tests" / "god-omen-encounter.cpp"),
+                 "-o", str(exe)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("PASS: omen encounter", run.stdout)
+
+    def test_omen_slot_and_stop_wiring(self):
+        atmosphere = (ROOT / "src" / "atmosphere.cpp").read_text()
+        game = (ROOT / "src" / "game-expedition.cpp").read_text()
+        self.assertIn("queueWitnessClip(4,pan,strength);", atmosphere)
+        self.assertIn("queueWitnessClip(1,pan,strength);", atmosphere)
+        self.assertIn("void stopWitnessOmen(){", atmosphere)
+        self.assertIn("witnessOmenSound(cue->pan,cue->strength)", game)
+        self.assertIn("else if(witnessOmens.justStopped())stopWitnessOmen();", game)
+
 
 if __name__ == "__main__":
     unittest.main()

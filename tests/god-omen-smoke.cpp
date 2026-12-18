@@ -177,6 +177,25 @@ int main() {
         assert(saw);
     }
 
+
+    // The single stop transition fires only when an active stalk goes quiet.
+    {
+        omen::Director director(23);
+        omen::Input in;
+        in.active=true;
+        in.range=12.0;
+        for(int i=0;i<60*20;++i)director.tick(1.0/60.0,in);
+        director.tick(1.0/60.0,{});
+        assert(director.justStopped());
+        director.tick(1.0/60.0,{});
+        assert(!director.justStopped());
+        director.tick(1.0/60.0,in);
+        assert(!director.justStopped());
+        in.active=false;
+        director.tick(1.0/60.0,in);
+        assert(director.justStopped());
+    }
+
     std::cout<<"PASS: god omen cues deterministic with bounded ranges, gaps and values\n";
     return 0;
 }
