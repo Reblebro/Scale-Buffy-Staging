@@ -20,6 +20,7 @@
 #include "vr-chunk-worker.hpp"
 #include "vr-visibility.hpp"
 #include "leviathan-quest-swim.hpp"
+#include "leviathan-fish-mesh.hpp"
 #include "leviathan-swim-terrain.hpp"
 #include "vr-save-worker.hpp"
 #include "vr-save-schedule.hpp"
@@ -31,6 +32,8 @@
 #include <vector>
 #include <stdexcept>
 #include <cstring>
+#include <cstdio>
+#include <cstdint>
 #include <string>
 #include <algorithm>
 
@@ -73,6 +76,7 @@ struct Lab {
     scalevr::StereoImages stereoImages;
     unsigned consecutiveImageMisses{};
     GLuint program{},vao{},vbo{};GLint matrix{},fogCenter{},fogRadius{},fogTint{};
+    GLuint fishProgram{};GLint fishMvp{},fishModel{},fishCamera{},fishFogCenter{},fishFogRadius{},fishFogTint{};
     bool running=false,exit=false,focused=false;
     XrActionSet controls{XR_NULL_HANDLE};
     XrAction aim{XR_NULL_HANDLE},turn{XR_NULL_HANDLE},select{XR_NULL_HANDLE},teleportAction{XR_NULL_HANDLE},
@@ -91,12 +95,14 @@ struct Lab {
     scalevr::VisibilityPlan visibility;
     std::optional<Vec> landingDemand;
     struct Mesh {GLuint vao{},vbo{};GLsizei count{};};
+    struct FishMesh {GLuint vao{},vbo{},ibo{};GLsizei count{};};
+    struct FishGpuVertex {float x,y,z,nx,ny,nz,r,g,b;};
     struct Chunk {Mesh terrain,blocks;};
     leviathan::WaterArea pool{world};
     leviathan::TrackedSwimmer swim;
     Mesh waterMesh;
     std::array<Mesh,16> johnParts{};
-    std::array<Mesh,2> reefFishParts{};
+    std::array<FishMesh,2> reefFishParts{};
     std::array<Chunk,scalevr::ChunkCount> chunks{};
     Vec streamCenter{};
     unsigned streamLoads{},streamEvictions{},streamAsync{},streamStale{},streamUrgent{};
@@ -112,6 +118,31 @@ struct Lab {
         }else glBindBuffer(GL_ARRAY_BUFFER,m.vbo);
         glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(scalevr::TerrainVertex),vertices.data(),GL_STATIC_DRAW);
         m.count=GLsizei(vertices.size());
+    }
+    static void freeFishMesh(FishMesh& m){
+        if(m.ibo)glDeleteBuffers(1,&m.ibo);if(m.vbo)glDeleteBuffers(1,&m.vbo);
+        if(m.vao)glDeleteVertexArrays(1,&m.vao);m={};
+    }
+    static void uploadFishMesh(FishMesh& m,const leviathan::FishMesh& mesh){
+        if(mesh.vertices.empty()||mesh.indices.empty()){freeFishMesh(m);return;}
+        require(mesh.indices.size()<=0x7fffffff,"fish mesh index range");
+        std::vector<FishGpuVertex> packed;
+        packed.reserve(mesh.vertices.size());
+        for(const auto& v:mesh.vertices)packed.push_back({float(v.position.x),float(v.position.y),float(v.position.z),
+            float(v.normal.x),float(v.normal.y),float(v.normal.z),v.r,v.g,v.b});
+        if(!m.vao){
+            glGenVertexArrays(1,&m.vao);glGenBuffers(1,&m.vbo);glGenBuffers(1,&m.ibo);
+            glBindVertexArray(m.vao);glBindBuffer(GL_ARRAY_BUFFER,m.vbo);
+            glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(FishGpuVertex),nullptr);
+            glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(FishGpuVertex),reinterpret_cast<void*>(3*sizeof(float)));
+            glEnableVertexAttribArray(2);glVertexAttribPointer(2,3,GL_FLOAT,GL_FALSE,sizeof(FishGpuVertex),reinterpret_cast<void*>(6*sizeof(float)));
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.ibo);
+        }else{
+            glBindVertexArray(m.vao);glBindBuffer(GL_ARRAY_BUFFER,m.vbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.ibo);
+        }
+        glBufferData(GL_ARRAY_BUFFER,packed.size()*sizeof(FishGpuVertex),packed.data(),GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER,mesh.indices.size()*sizeof(std::uint16_t),mesh.indices.data(),GL_STATIC_DRAW);
+        m.count=GLsizei(mesh.indices.size());
     }
     void initWater(){
         const float x0=leviathan::WaterArea::MinX,x1=leviathan::WaterArea::MaxX,z0=leviathan::WaterArea::MinZ,z1=leviathan::WaterArea::MaxZ,y=float(pool.surface);
@@ -129,47 +160,21 @@ struct Lab {
                 (skin?.72f:.13f)*shade,(skin?.52f:.15f)*shade,(skin?.39f:.18f)*shade});
         }
         for(size_t i=0;i<parts.size();++i)uploadMesh(johnParts[i],parts[i]);
-        auto fishSegment=[](double length,double volume,bool tail,float r,float g,float b){
-            std::vector<scalevr::TerrainVertex> vertices;
-            const double axial=length*.5;
-            const double minor=std::sqrt(3.*volume/(4.*Pi*axial));
-            const std::array<std::pair<double,double>,5> rings{{
-                {-.5,.04},{-.34,.78},{0.,1.},{.34,.78},{.5,.05}}};
-            constexpr int sides=12;
-            auto vertex=[&](double z,double angle,double radius){
-                return scalevr::TerrainVertex{float(std::cos(angle)*minor*radius),
-                    float(std::sin(angle)*minor*radius),float(z*length),r,g,b};
-            };
-            for(size_t ring=0;ring+1<rings.size();++ring)for(int side=0;side<sides;++side){
-                const double a0=2.*Pi*side/sides;
-                const double a1=2.*Pi*(side+1)/sides;
-                const auto p0=vertex(rings[ring].first,a0,rings[ring].second);
-                const auto p1=vertex(rings[ring].first,a1,rings[ring].second);
-                const auto p2=vertex(rings[ring+1].first,a1,rings[ring+1].second);
-                const auto p3=vertex(rings[ring+1].first,a0,rings[ring+1].second);
-                vertices.insert(vertices.end(),{p0,p1,p2,p0,p2,p3});
-            }
-            if(tail){
-                const double z=length*.43,fin=length*.20;
-                const auto root=scalevr::TerrainVertex{0,0,float(z),r,g,b};
-                for(double side:{-1.,1.}){
-                    const auto tip=scalevr::TerrainVertex{float(side*minor*1.9f),0.f,
-                        float(z+fin),r*.72f,g*.82f,b};
-                    const auto outer=scalevr::TerrainVertex{float(side*minor*1.2f),
-                        float(minor*.75),float(z+fin*.35),r*.72f,g*.82f,b};
-                    vertices.insert(vertices.end(),{root,outer,tip});
-                }
-            }
-            return vertices;
-        };
-        const double trunk=leviathan::ReefFish.length*(1.-leviathan::DynamicTail::TailLengthFraction);
-        const double tail=leviathan::ReefFish.length*leviathan::DynamicTail::TailLengthFraction;
-        uploadMesh(reefFishParts[0],fishSegment(trunk,leviathan::ReefFish.volume*(1.-leviathan::DynamicTail::TailFraction),false,.10f,.68f,.82f));
-        uploadMesh(reefFishParts[1],fishSegment(tail,leviathan::ReefFish.volume*leviathan::DynamicTail::TailFraction,true,.06f,.48f,.68f));
+        const auto fishMesh=leviathan::reefFishMesh();
+        uploadFishMesh(reefFishParts[0],fishMesh.trunk);
+        uploadFishMesh(reefFishParts[1],fishMesh.tail);
+        require(reefFishParts[0].count>0&&reefFishParts[1].count>0,"reef fish mesh upload");
+        char fishSummary[192];
+        std::snprintf(fishSummary,sizeof fishSummary,
+            "VR_FISH mesh=realistic trunk_tris=%zu tail_tris=%zu total_tris=%zu draw_calls=2",
+            fishMesh.trunk.triangleCount(),fishMesh.tail.triangleCount(),
+            fishMesh.trunk.triangleCount()+fishMesh.tail.triangleCount());
+        log(fishSummary);
         log("VR_SWIM pool, John proxy and autonomous reef creature meshes ready");
     }
-    void drawWater(const scalevr::Matrix& m){
+    void drawWater(const scalevr::Matrix& m,Vec cameraPos){
         if(arenaMode)return;
+        glUseProgram(program);
         glUniformMatrix4fv(matrix,1,GL_FALSE,m.data());
         if(swim.wet){
             Vec center=pool.world(swim.swimmer.rigid.body.position);
@@ -183,15 +188,22 @@ struct Lab {
         }
         if(swim.autonomyEnabled&&swim.autonomousAnimal){
             const auto& fish=*swim.autonomousAnimal;
+            glUseProgram(fishProgram);
+            glUniform3f(fishCamera,float(cameraPos.x),float(cameraPos.y),float(cameraPos.z));
+            glUniform2f(fishFogCenter,float(streamCenter.x),float(streamCenter.z));
+            glUniform1f(fishFogRadius,float(visibleRadius));
+            glUniform3f(fishFogTint,arenaMode?.085f:.035f,arenaMode?.040f:.055f,arenaMode?.12f:.075f);
             const std::array<const leviathan::RigidSwimBody*,2> segments{{&fish.torso,&fish.tail}};
             for(size_t i=0;i<segments.size();++i){
                 const scalevr::Pose pose{pool.world(segments[i]->body.position),segments[i]->orientation};
                 const auto model=scalevr::model(pose);
                 const auto transform=scalevr::multiply(m,model);
-                glUniformMatrix4fv(matrix,1,GL_FALSE,transform.data());
+                glUniformMatrix4fv(fishMvp,1,GL_FALSE,transform.data());
+                glUniformMatrix4fv(fishModel,1,GL_FALSE,model.data());
                 glBindVertexArray(reefFishParts[i].vao);
-                glDrawArrays(GL_TRIANGLES,0,reefFishParts[i].count);
+                glDrawElements(GL_TRIANGLES,reefFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
             }
+            glUseProgram(program);
             glUniformMatrix4fv(matrix,1,GL_FALSE,m.data());
         }
         // Minimal test surface; use a constant blend factor, not a graphics overhaul.
@@ -395,11 +407,11 @@ struct Lab {
             for(auto& e:eyes){glDeleteFramebuffers(1,&e.fbo);glDeleteRenderbuffers(1,&e.depth);}
             glDeleteBuffers(1,&arenaVbo);glDeleteVertexArrays(1,&arenaVao);
             glDeleteBuffers(1,&horizonVbo);glDeleteVertexArrays(1,&horizonVao);
-            freeMesh(waterMesh);for(auto& part:johnParts)freeMesh(part);for(auto& part:reefFishParts)freeMesh(part);
+            freeMesh(waterMesh);for(auto& part:johnParts)freeMesh(part);for(auto& part:reefFishParts)freeFishMesh(part);
             for(auto& chunk:chunks){freeMesh(chunk.terrain);freeMesh(chunk.blocks);}
             glDeleteBuffers(1,&selectionVbo);glDeleteVertexArrays(1,&selectionVao);
             glDeleteBuffers(1,&handVbo);glDeleteVertexArrays(1,&handVao);
-            glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
+            glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);glDeleteProgram(fishProgram);
         }
         for(auto& e:eyes)if(e.swap!=XR_NULL_HANDLE)xrDestroySwapchain(e.swap);
         for(auto hand:handSpaces)if(hand!=XR_NULL_HANDLE)xrDestroySpace(hand);
@@ -431,6 +443,52 @@ struct Lab {
         program=glCreateProgram();glAttachShader(program,vs);glAttachShader(program,fs);glLinkProgram(program);
         glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);require(ok,"shader link");matrix=glGetUniformLocation(program,"m");
         fogCenter=glGetUniformLocation(program,"fogCenter");fogRadius=glGetUniformLocation(program,"fogRadius");fogTint=glGetUniformLocation(program,"fogTint");
+        GLuint fishVs=shader(GL_VERTEX_SHADER,
+            "#version 300 es\n"
+            "layout(location=0) in vec3 p;\n"
+            "layout(location=1) in vec3 n;\n"
+            "layout(location=2) in vec3 color;\n"
+            "uniform mat4 mvp;\nuniform mat4 model;\n"
+            "out vec3 vNormal;\nout vec3 vWorld;\nout vec3 vColor;\nout vec3 vLocal;\n"
+            "void main(){\n"
+            " vec4 wp=model*vec4(p,1.0);\n"
+            " vWorld=wp.xyz;\n"
+            " vNormal=mat3(model)*n;\n"
+            " vColor=color;\n"
+            " vLocal=p;\n"
+            " gl_Position=mvp*vec4(p,1.0);\n"
+            "}\n");
+        GLuint fishFs=shader(GL_FRAGMENT_SHADER,
+            "#version 300 es\n"
+            "precision highp float;\n"
+            "in vec3 vNormal;\nin vec3 vWorld;\nin vec3 vColor;\nin vec3 vLocal;\n"
+            "uniform vec3 cameraPos;\n"
+            "uniform vec2 fogCenter;\nuniform float fogRadius;\nuniform vec3 fogTint;\n"
+            "out vec4 outColor;\n"
+            "void main(){\n"
+            " vec3 n=normalize(vNormal);\n"
+            " if(!gl_FrontFacing)n=-n;\n"
+            " vec3 v=normalize(cameraPos-vWorld);\n"
+            " vec3 sun=normalize(vec3(-0.35,0.85,0.30));\n"
+            " float diff=max(dot(n,sun),0.0);\n"
+            " float scatter=max(dot(n,normalize(vec3(0.40,-0.20,-0.80))),0.0);\n"
+            " vec3 halfDir=normalize(sun+v);\n"
+            " float spec=pow(max(dot(n,halfDir),0.0),48.0);\n"
+            " float rim=pow(1.0-max(dot(n,v),0.0),3.0);\n"
+            " float scaleFade=1.0-smoothstep(0.45,1.8,max(fwidth(vLocal.z*120.0),fwidth(vLocal.y*120.0)));\n"
+            " float scales=(sin(vLocal.z*125.0+vLocal.y*40.0)*sin(vLocal.y*125.0-vLocal.z*40.0))*0.5+0.5;\n"
+            " float pattern=1.0+(scales-0.5)*0.10*scaleFade;\n"
+            " vec3 col=vColor*pattern;\n"
+            " vec3 lit=col*(0.34+0.66*diff+0.16*scatter)+vec3(1.0,0.94,0.82)*spec*0.55+vec3(0.35,0.72,0.88)*rim*0.20;\n"
+            " float f=fogRadius>0.0?smoothstep(fogRadius*0.72,fogRadius,length(vWorld.xz-fogCenter)):0.0;\n"
+            " outColor=vec4(mix(lit,fogTint,f),1.0);\n"
+            "}\n");
+        fishProgram=glCreateProgram();glAttachShader(fishProgram,fishVs);glAttachShader(fishProgram,fishFs);glLinkProgram(fishProgram);
+        glDeleteShader(fishVs);glDeleteShader(fishFs);glGetProgramiv(fishProgram,GL_LINK_STATUS,&ok);require(ok,"fish shader link");
+        fishMvp=glGetUniformLocation(fishProgram,"mvp");fishModel=glGetUniformLocation(fishProgram,"model");
+        fishCamera=glGetUniformLocation(fishProgram,"cameraPos");
+        fishFogCenter=glGetUniformLocation(fishProgram,"fogCenter");fishFogRadius=glGetUniformLocation(fishProgram,"fogRadius");
+        fishFogTint=glGetUniformLocation(fishProgram,"fogTint");
         // No full-world mesh: allocate resident chunks on the first valid stereo frame.
         world.dirtyCells.clear();world.dirtyBlocks.clear();world.structuresDirty=false;
         auto meshBuffer=[](GLuint& vao,GLuint& vbo){
@@ -636,12 +694,23 @@ struct Lab {
         XR(xrGetInstanceProcAddr(XR_NULL_HANDLE,"xrInitializeLoaderKHR",reinterpret_cast<PFN_xrVoidFunction*>(&loader)));
         XrLoaderInitInfoAndroidKHR li{XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR};li.applicationVM=app->activity->vm;li.applicationContext=app->activity->clazz;
         require(loader!=nullptr,"Android OpenXR loader unavailable");XR(loader(reinterpret_cast<XrLoaderInitInfoBaseHeaderKHR*>(&li)));
-        const char* extensions[]={XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME};
+        bool refreshRateExtension=false;
+        {
+            uint32_t extensionTotal=0;
+            if(xrEnumerateInstanceExtensionProperties(nullptr,0,&extensionTotal,nullptr)==XR_SUCCESS&&extensionTotal){
+                XrExtensionProperties blankExtension{XR_TYPE_EXTENSION_PROPERTIES};
+                std::vector<XrExtensionProperties> properties(extensionTotal,blankExtension);
+                if(xrEnumerateInstanceExtensionProperties(nullptr,extensionTotal,&extensionTotal,properties.data())==XR_SUCCESS)
+                    for(uint32_t i=0;i<extensionTotal;++i)
+                        if(std::strcmp(properties[i].extensionName,"XR_FB_display_refresh_rate")==0)refreshRateExtension=true;
+            }
+        }
+        const char* extensions[3]={XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,"XR_FB_display_refresh_rate"};
         XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};ai.applicationVM=app->activity->vm;ai.applicationActivity=app->activity->clazz;
         XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};ci.next=&ai;
         std::strncpy(ci.applicationInfo.applicationName,"!Scale Quest Lab",XR_MAX_APPLICATION_NAME_SIZE-1);
         ci.applicationInfo.applicationVersion=10;ci.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);
-        ci.enabledExtensionCount=2;ci.enabledExtensionNames=extensions;XR(xrCreateInstance(&ci,&instance));
+        ci.enabledExtensionCount=refreshRateExtension?3u:2u;ci.enabledExtensionNames=extensions;XR(xrCreateInstance(&ci,&instance));
         XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};si.formFactor=XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;XR(xrGetSystem(instance,&si,&system));
         PFN_xrGetOpenGLESGraphicsRequirementsKHR requirements{};
         XR(xrGetInstanceProcAddr(instance,"xrGetOpenGLESGraphicsRequirementsKHR",reinterpret_cast<PFN_xrVoidFunction*>(&requirements)));
@@ -666,6 +735,17 @@ struct Lab {
         auto version=XR_MAKE_VERSION(major,minor,0);require(version>=req.minApiVersionSupported&&version<=req.maxApiVersionSupported,"Unsupported GLES version");
         XrGraphicsBindingOpenGLESAndroidKHR binding{XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR};binding.display=display;binding.config=config;binding.context=context;
         XrSessionCreateInfo sc{XR_TYPE_SESSION_CREATE_INFO};sc.next=&binding;sc.systemId=system;XR(xrCreateSession(instance,&sc,&session));
+        if(refreshRateExtension){
+            using RequestDisplayRefreshRateFB=XrResult(*)(XrSession,float);
+            PFN_xrVoidFunction raw=nullptr;
+            if(xrGetInstanceProcAddr(instance,"xrRequestDisplayRefreshRateFB",&raw)==XR_SUCCESS&&raw){
+                const auto request=reinterpret_cast<RequestDisplayRefreshRateFB>(raw);
+                const XrResult result=request(session,120.f);
+                __android_log_print(ANDROID_LOG_INFO,"ScaleQuest","VR_REFRESH requested=120 result=%d",int(result));
+            }else{
+                __android_log_print(ANDROID_LOG_INFO,"ScaleQuest","VR_REFRESH requested=120 result=unavailable");
+            }
+        }
         XrReferenceSpaceCreateInfo rs{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};rs.referenceSpaceType=XR_REFERENCE_SPACE_TYPE_LOCAL;rs.poseInReferenceSpace.orientation.w=1;
         XR(xrCreateReferenceSpace(session,&rs,&space));
         initControls();
@@ -735,7 +815,8 @@ struct Lab {
             glBindVertexArray(horizonVao);glDrawArrays(GL_TRIANGLES,0,horizonCount);
             glBindVertexArray(arenaVao);glDrawArrays(GL_TRIANGLES,0,arenaCount);
         }
-        drawWater(m);
+        const Vec cameraPos=rig.toWorld(pose(p)).position;
+        drawWater(m,cameraPos);
         glUniformMatrix4fv(matrix,1,GL_FALSE,m.data());
         glBindVertexArray(vao);glVertexAttrib3f(1,.30f,.85f,.56f);glDrawArrays(GL_LINES,0,vertexCount);
         if(selected){
