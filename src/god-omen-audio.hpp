@@ -28,6 +28,7 @@ inline std::vector<float> fadeOutTail(const std::vector<float>& stereo,std::size
     int channels,int frames=120) {
     if(channels<=0 || frames<=0 || position+std::size_t(channels)>stereo.size())return {};
     const std::size_t ch=std::size_t(channels);
+    if(position%ch!=0)return {};
     const std::size_t available=(stereo.size()-position)/ch;
     const std::size_t count=std::min(available,std::size_t(frames));
     std::vector<float> tail(count*ch);
@@ -49,6 +50,7 @@ inline Clip makeClip(Kind kind,double pan,double strength,std::uint32_t salt=0) 
     case Kind::WatchedBreath: duration=2.2; break;
     case Kind::DistantCry: duration=2.8; break;
     case Kind::None: break;
+    default: return clip; // Unknown kind values must not occupy the omen slot.
     }
     clip.frames=int(duration*clip.rate);
     clip.stereo.resize(std::size_t(clip.frames)*2);

@@ -99,6 +99,7 @@ class GodOmenTests(unittest.TestCase):
         self.assertIn("queueHorrorClip(4,std::move(clip.stereo),2);", atmosphere)
         self.assertIn("queueWitnessClip(1,pan,strength);", atmosphere)
         self.assertIn("void stopWitnessOmen(){", atmosphere)
+        self.assertIn("omen::fadeOutTail(clip.data,clip.position,clip.channels,120)", atmosphere)
         self.assertIn("witnessOmenSound(cue->kind,cue->pan,cue->strength)", game)
         self.assertIn("else if(witnessOmens.justStopped())stopWitnessOmen();", game)
         self.assertIn("if(kind==omen::Kind::None || !std::isfinite(strength) || strength<=0.0)return;", atmosphere)

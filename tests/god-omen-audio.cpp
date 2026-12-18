@@ -36,6 +36,9 @@ int main() {
         }
     }
 
+    // An unknown kind value produces no clip instead of a silent long clip.
+    assert(omen::makeClip(static_cast<omen::Kind>(99),0.0,0.8,1).frames==0);
+
     std::vector<std::uint64_t> hashes;
     std::vector<int> lengths;
     for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
@@ -154,6 +157,7 @@ int main() {
         assert(omen::fadeOutTail(stereo,1999,2,120).empty());
         assert(omen::fadeOutTail(stereo,0,0,120).empty());
         assert(omen::fadeOutTail(stereo,0,2,0).empty());
+        assert(omen::fadeOutTail(stereo,1,2,120).empty()); // misaligned stereo frame
     }
 
     std::cout<<"PASS: omen clips have distinct kinds, safe levels and clamped pan\n";

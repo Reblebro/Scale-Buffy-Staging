@@ -174,6 +174,33 @@ int main() {
         }
     }
 
+    // Boundary ranges select the expected kind and use sane endpoint levels.
+    {
+        struct Edge {double range;bool watched;omen::Kind kind;double minStrength;double maxStrength;};
+        for(const auto test:{Edge{3.0,false,omen::Kind::NearDrag,0.94,0.95},
+                             Edge{14.0,false,omen::Kind::DistantSnap,0.47,0.48},
+                             Edge{33.999,false,omen::Kind::DistantSnap,0.25,0.26},
+                             Edge{34.001,false,omen::Kind::DistantCry,0.33,0.34},
+                             Edge{64.0,false,omen::Kind::DistantCry,0.24,0.26},
+                             Edge{8.0,true,omen::Kind::WatchedBreath,0.61,0.62},
+                             Edge{40.0,true,omen::Kind::WatchedBreath,0.35,0.36}}) {
+            omen::Director director(53);
+            omen::Input in;
+            in.active=true;
+            in.watched=test.watched;
+            in.range=test.range;
+            bool saw=false;
+            for(int i=0;i<60*30 && !saw;++i) {
+                if(const auto cue=director.tick(1.0/60.0,in)) {
+                    assert(cue->kind==test.kind);
+                    assert(cue->strength>=test.minStrength && cue->strength<=test.maxStrength);
+                    saw=true;
+                }
+            }
+            assert(saw);
+        }
+    }
+
     // NaN and out-of-range inputs fail safe.
     {
         omen::Director director(19);
