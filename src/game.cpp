@@ -241,6 +241,7 @@ Game::Game(Renderer& draw,std::filesystem::path data,std::filesystem::path save,
     // S15: settlements are built where players enter the finest surface tier,
     // not 14 metres from their starting point in a microscopic game.
     if(read)load();
+    if(world.seed)witnessOmens.reset((*world.seed)^0x6f6d656e73ULL);
     rifleLoaded=std::min({rifleLoaded,magazineCapacity(),int(bag[PulseRounds]/FullBlock)});
     if(modernWorld && world.seed){
         // Pre-territory saves used different goblin indices. Keep the original

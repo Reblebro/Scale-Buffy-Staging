@@ -16,7 +16,7 @@
 - The first cue waits 3.5 to 7 seconds after activation. Later cues are 5 to 11 seconds apart.
 - When two kinds are eligible, the same kind never plays twice in a row.
 - The direction uses the lateral pan of `"god."` relative to the player and is always clamped to -1 to 1.
-- Output is deterministic for a given seed and input sequence.
+- Output is deterministic for a given seed and input sequence. The game seeds the director from the world seed, so different worlds use different cue timing and order.
 
 ## Audio routing and quiet states
 
