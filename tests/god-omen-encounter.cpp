@@ -13,14 +13,14 @@ enum class Phase {Watch,Hunt,Feed,Concealed,Retreat,Inspect};
 struct Encounter {
     omen::Director director{21};
     Phase phase=Phase::Watch;
-    bool combat=true,wantsCapture=true,watched=false;
+    bool combat=true,wantsCapture=true,watched=false,alive=true,paused=false;
     double range=20.0,pan=0.25;
     double t=0.0,stare=0.0,combatCooldown=0.0,combatEnd=-1.0,omenEnd=-1.0;
     int combatCues=0,omenCues=0,pileUps=0,combatBuried=0,stopEvents=0;
     std::vector<double> omenTimes;
     std::vector<omen::Kind> omenKinds;
 
-    bool active() const {return combat && wantsCapture && (phase==Phase::Watch || phase==Phase::Hunt);}
+    bool active() const {return alive && !paused && combat && wantsCapture && (phase==Phase::Watch || phase==Phase::Hunt);}
     bool omenBusy() const {return t<omenEnd;}
     bool combatBusy() const {return t<combatEnd;}
 
@@ -144,6 +144,28 @@ int main() {
         q.run(5.0);
         assert(q.stopEvents==1 && !q.omenBusy() && q.omenCues==1);
         q.wantsCapture=true;
+        q.run(2.0);
+        assert(q.omenCues==1); // fresh activation waits again
+        q.run(8.0);
+        assert(q.omenCues>=2);
+    }
+
+    // 7. Death, pause and losing combat while an omen plays also cut the clip.
+    //    Each quiet transition restarts the activation wait on return.
+    for(int kind=0;kind<3;++kind){
+        Encounter q;
+        q.watched=false;
+        q.range=12.0;
+        for(int i=0;i<60*30 && q.omenCues==0;++i)q.step(1.0/60.0);
+        assert(q.omenCues==1 && q.omenBusy());
+        if(kind==0)q.alive=false;
+        else if(kind==1)q.paused=true;
+        else q.combat=false;
+        q.run(5.0);
+        assert(q.stopEvents==1 && !q.omenBusy() && q.omenCues==1);
+        if(kind==0)q.alive=true;
+        else if(kind==1)q.paused=false;
+        else q.combat=true;
         q.run(2.0);
         assert(q.omenCues==1); // fresh activation waits again
         q.run(8.0);
