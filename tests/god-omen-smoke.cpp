@@ -196,6 +196,30 @@ int main() {
         assert(director.justStopped());
     }
 
+    // Deterministic fuzz over changing states never emits an invalid cue.
+    {
+        omen::Director director(99);
+        std::uint32_t rng=99u;
+        const auto next=[&](){rng=rng*1664525u+1013904223u;return rng;};
+        int count=0;
+        for(int i=0;i<200000;++i) {
+            const auto r=next();
+            omen::Input in;
+            in.active=(r%5)!=0;
+            in.watched=(r&6u)==2u;
+            in.range=double((r>>8)%80u);
+            in.pan=double(int((r>>16)%2001u)-1000)/500.0;
+            if(const auto cue=director.tick(1.0/60.0,in)) {
+                assert(cue->kind!=omen::Kind::None);
+                assert(std::isfinite(cue->strength) && cue->strength>=0.0 && cue->strength<=1.0);
+                assert(std::isfinite(cue->pan) && cue->pan>=-1.0 && cue->pan<=1.0);
+                ++count;
+            }
+            if(director.justStopped())assert(!in.active);
+        }
+        assert(count>1000);
+    }
+
     std::cout<<"PASS: god omen cues deterministic with bounded ranges, gaps and values\n";
     return 0;
 }
