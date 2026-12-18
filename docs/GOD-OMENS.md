@@ -4,12 +4,12 @@
 
 ## Cue kinds
 
-| Kind | When it can play | Strength |
-| --- | --- | --- |
-| `NearDrag` | not watched, range 3 to under 14 body scales | 0.55 to 0.95, louder when closer |
-| `DistantSnap` | not watched, range 10 to 34 | 0.25 to 0.52 |
-| `DistantCry` | not watched, range 34 to 64 | 0.22 to 0.34 |
-| `WatchedBreath` | watched, range 8 to 40 | 0.35 to 0.62 |
+| Kind | When it can play | Strength | Sound shape |
+| --- | --- | --- | --- |
+| `NearDrag` | not watched, range 3 to under 14 body scales | 0.55 to 0.95, louder when closer | 2.6 s low wet pulsing drag |
+| `DistantSnap` | not watched, range 10 to 34 | 0.25 to 0.52 | 0.55 s short dry crack |
+| `DistantCry` | not watched, range 34 to 64 | 0.22 to 0.34 | 2.8 s falling wail with tremolo |
+| `WatchedBreath` | watched, range 8 to 40 | 0.35 to 0.62 | 2.2 s soft held breath |
 
 - Range is measured in body-scale units, the same unit used by the existing stalk range checks.
 - Cues are silent while inactive, outside range 3 to 64, or with non-finite input.
@@ -27,5 +27,6 @@
 ## Limits
 
 - Feeding, concealed and retreat modes do not send ambient cues.
-- Only the existing `"god."` sound is reused. Each cue blends pan and strength differently; there are no new audio assets.
+- The four omen kinds share the existing stereo mixer and procedural clip path. `src/god-omen-audio.hpp` gives each kind its own length and waveform shape, and there are no new audio assets. Combat cues still use the original `"god."` sound.
+- Audio quality and mix were not heard by the author. The clip generator is checked for distinct kinds, finite samples, safe levels, determinism and clamped pan; a human playtest is still needed.
 - This is an audio presence layer. It does not add damage, movement, saves or new geometry.

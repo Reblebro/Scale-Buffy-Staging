@@ -1,0 +1,73 @@
+#include "../src/god-omen-audio.hpp"
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <vector>
+
+namespace {
+double rms(const std::vector<float>& samples) {
+    double sum=0.0;
+    for(float value:samples)sum+=double(value)*double(value);
+    return samples.empty()?0.0:std::sqrt(sum/double(samples.size()));
+}
+std::uint64_t fingerprint(const std::vector<float>& samples) {
+    std::uint64_t hash=1469598103934665603ULL;
+    for(float value:samples) {
+        std::uint32_t bits{};
+        static_assert(sizeof(bits)==sizeof(value));
+        std::memcpy(&bits,&value,sizeof(bits));
+        hash^=bits;hash*=1099511628211ULL;
+    }
+    return hash;
+}
+}
+
+int main() {
+    // Silence and invalid input produce no clip or no sound.
+    {
+        const auto none=omen::makeClip(omen::Kind::None,0.0,1.0,1);
+        assert(none.frames==0 && none.stereo.empty());
+        for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
+            const auto quiet=omen::makeClip(kind,0.0,0.0,1);
+            assert(quiet.frames>0 && rms(quiet.stereo)==0.0);
+        }
+    }
+
+    std::vector<std::uint64_t> hashes;
+    std::vector<int> lengths;
+    for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
+        const auto clip=omen::makeClip(kind,0.4,0.8,77);
+        const auto same=omen::makeClip(kind,0.4,0.8,77);
+        const auto other=omen::makeClip(kind,0.4,0.8,78);
+        assert(clip.rate==24000 && clip.frames>0 && clip.stereo.size()==std::size_t(clip.frames)*2);
+        assert(clip.stereo==same.stereo);
+        assert(fingerprint(clip.stereo)!=fingerprint(other.stereo));
+        assert(rms(clip.stereo)>1e-4 && rms(clip.stereo)<0.25);
+        for(float sample:clip.stereo)assert(std::isfinite(sample) && std::abs(sample)<=0.85);
+        hashes.push_back(fingerprint(clip.stereo));
+        lengths.push_back(clip.frames);
+    }
+    // All four kinds are distinct in shape and three have distinct lengths.
+    for(std::size_t i=0;i<hashes.size();++i)for(std::size_t j=i+1;j<hashes.size();++j)assert(hashes[i]!=hashes[j]);
+    assert(lengths[0]==int(2.6*24000));
+    assert(lengths[1]==int(0.55*24000));
+    assert(lengths[2]==int(2.2*24000));
+    assert(lengths[3]==int(2.8*24000));
+
+    // Pan is finite, clamped and moves the balance left or right.
+    const auto left=omen::makeClip(omen::Kind::NearDrag,-2.0,0.7,5);
+    const auto right=omen::makeClip(omen::Kind::NearDrag,2.0,0.7,5);
+    double leftL=0,leftR=0,rightL=0,rightR=0;
+    for(int i=0;i<left.frames;i++) {
+        leftL+=std::abs(left.stereo[std::size_t(i)*2]);leftR+=std::abs(left.stereo[std::size_t(i)*2+1]);
+        rightL+=std::abs(right.stereo[std::size_t(i)*2]);rightR+=std::abs(right.stereo[std::size_t(i)*2+1]);
+    }
+    assert(leftL>leftR && rightR>rightL);
+    const auto nan=omen::makeClip(omen::Kind::WatchedBreath,std::nan(""),0.6,5);
+    for(float sample:nan.stereo)assert(std::isfinite(sample));
+
+    std::cout<<"PASS: omen clips have distinct kinds, safe levels and clamped pan\n";
+    return 0;
+}

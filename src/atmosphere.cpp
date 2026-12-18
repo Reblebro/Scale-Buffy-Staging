@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "world.hpp"
 #include "witness-horror.hpp"
+#include "god-omen-audio.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -533,8 +534,10 @@ void queueWitnessClip(int slot,double pan,double strength){
 void witnessSound(double pan,double strength){
     queueWitnessClip(1,pan,strength);
 }
-void witnessOmenSound(double pan,double strength){
-    queueWitnessClip(4,pan,strength);
+void witnessOmenSound(omen::Kind kind,double pan,double strength){
+    static std::uint32_t salt=0;
+    auto clip=omen::makeClip(kind,pan,strength,++salt);
+    if(clip.frames>0)queueHorrorClip(4,std::move(clip.stereo),2);
 }
 
 

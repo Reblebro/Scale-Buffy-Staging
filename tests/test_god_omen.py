@@ -40,13 +40,30 @@ class GodOmenTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("PASS: omen encounter", run.stdout)
 
+    def test_god_omen_audio_clips(self):
+        compiler = shutil.which("c++") or shutil.which("g++")
+        self.assertIsNotNone(compiler, "No C++ compiler available")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "god-omen-audio"
+            build = subprocess.run(
+                [compiler, "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
+                 "-I", str(ROOT / "src"), str(ROOT / "tests" / "god-omen-audio.cpp"),
+                 "-o", str(exe)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("PASS: omen clips have distinct kinds", run.stdout)
+
     def test_omen_slot_and_stop_wiring(self):
         atmosphere = (ROOT / "src" / "atmosphere.cpp").read_text()
         game = (ROOT / "src" / "game-expedition.cpp").read_text()
-        self.assertIn("queueWitnessClip(4,pan,strength);", atmosphere)
+        self.assertIn("auto clip=omen::makeClip(kind,pan,strength,++salt);", atmosphere)
+        self.assertIn("queueHorrorClip(4,std::move(clip.stereo),2);", atmosphere)
         self.assertIn("queueWitnessClip(1,pan,strength);", atmosphere)
         self.assertIn("void stopWitnessOmen(){", atmosphere)
-        self.assertIn("witnessOmenSound(cue->pan,cue->strength)", game)
+        self.assertIn("witnessOmenSound(cue->kind,cue->pan,cue->strength)", game)
         self.assertIn("else if(witnessOmens.justStopped())stopWitnessOmen();", game)
 
     def test_omen_quiet_on_capture_loss_and_pause(self):
