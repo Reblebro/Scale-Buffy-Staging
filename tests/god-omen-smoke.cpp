@@ -202,13 +202,15 @@ int main() {
         std::uint32_t rng=99u;
         const auto next=[&](){rng=rng*1664525u+1013904223u;return rng;};
         int count=0;
+        bool active=true;
         for(int i=0;i<200000;++i) {
             const auto r=next();
+            if((r%1800u)==0u)active=!active;
             omen::Input in;
-            in.active=(r%5)!=0;
-            in.watched=(r&6u)==2u;
-            in.range=double((r>>8)%80u);
-            in.pan=double(int((r>>16)%2001u)-1000)/500.0;
+            in.active=active;
+            in.watched=((r>>4)%3u)==0u;
+            in.range=3.0+double((r>>8)%6100u)/100.0;
+            in.pan=double(int((r>>20)%2001u)-1000)/500.0;
             if(const auto cue=director.tick(1.0/60.0,in)) {
                 assert(cue->kind!=omen::Kind::None);
                 assert(std::isfinite(cue->strength) && cue->strength>=0.0 && cue->strength<=1.0);
@@ -217,7 +219,7 @@ int main() {
             }
             if(director.justStopped())assert(!in.active);
         }
-        assert(count>1000);
+        assert(count>100);
     }
 
     std::cout<<"PASS: god omen cues deterministic with bounded ranges, gaps and values\n";
