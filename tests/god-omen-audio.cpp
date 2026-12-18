@@ -105,8 +105,13 @@ int main() {
         rightL+=std::abs(right.stereo[std::size_t(i)*2]);rightR+=std::abs(right.stereo[std::size_t(i)*2+1]);
     }
     assert(leftL>leftR && rightR>rightL);
-    const auto nan=omen::makeClip(omen::Kind::WatchedBreath,std::nan(""),0.6,5);
-    for(float sample:nan.stereo)assert(std::isfinite(sample));
+    for(double badPan:{std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+        const auto nan=omen::makeClip(omen::Kind::WatchedBreath,badPan,0.6,5);
+        for(float sample:nan.stereo)assert(std::isfinite(sample));
+        // Non-finite pan centers the clip, matching pan 0.0.
+        const auto center=omen::makeClip(omen::Kind::WatchedBreath,0.0,0.6,5);
+        assert(nan.stereo==center.stereo);
+    }
 
     std::cout<<"PASS: omen clips have distinct kinds, safe levels and clamped pan\n";
     return 0;

@@ -222,6 +222,28 @@ int main() {
         assert(count>100);
     }
 
+    // Reset mid-stalk restores the exact opening sequence and clears stop state.
+    {
+        omen::Director director(31);
+        omen::Input in;
+        in.active=true;
+        in.range=12.0;
+        for(int i=0;i<120;++i)director.tick(1.0/60.0,in);
+        const auto first=collect(31,in,60*120);
+        director.reset(31);
+        assert(!director.justStopped() && director.last()==omen::Kind::None && director.cooldown()==0.0);
+        std::vector<omen::Cue> again;
+        for(int i=0;i<60*120;++i)if(const auto cue=director.tick(1.0/60.0,in))again.push_back(*cue);
+        assert(again.size()==first.size());
+        for(std::size_t i=0;i<first.size();++i)
+            assert(first[i].kind==again[i].kind && first[i].pan==again[i].pan && first[i].strength==again[i].strength);
+        // Invalid dt while becoming inactive still reports the stop on the next valid tick.
+        director.tick(1.0/60.0,in);
+        assert(!director.tick(std::nan(""),{}));
+        director.tick(1.0/60.0,{});
+        assert(director.justStopped());
+    }
+
     std::cout<<"PASS: god omen cues deterministic with bounded ranges, gaps and values\n";
     return 0;
 }
