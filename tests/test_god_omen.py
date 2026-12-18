@@ -2,6 +2,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,9 +72,9 @@ class GodOmenTests(unittest.TestCase):
             out = Path(tmp) / "wavs"
             run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
-            names = ["01-near-drag.wav", "02-distant-snap.wav",
-                     "03-watched-breath.wav", "04-distant-cry.wav"]
-            for name in names:
+            expected = {"01-near-drag.wav": 62400, "02-distant-snap.wav": 13200,
+                        "03-watched-breath.wav": 52800, "04-distant-cry.wav": 67200}
+            for name, frames in expected.items():
                 path = out / name
                 self.assertTrue(path.exists(), name)
                 data = path.read_bytes()
@@ -81,6 +82,15 @@ class GodOmenTests(unittest.TestCase):
                 self.assertEqual(data[:4], b"RIFF")
                 self.assertEqual(data[8:12], b"WAVE")
                 self.assertIn(name, run.stdout)
+                with wave.open(str(path), "rb") as wav:
+                    self.assertEqual(wav.getnchannels(), 2)
+                    self.assertEqual(wav.getsampwidth(), 2)
+                    self.assertEqual(wav.getframerate(), 24000)
+                    self.assertEqual(wav.getnframes(), frames)
+                    samples = wav.readframes(frames)
+                self.assertEqual(len(samples), frames * 4)
+                self.assertGreater(max(samples), 0)
+                self.assertTrue(any(samples))
 
     def test_omen_slot_and_stop_wiring(self):
         atmosphere = (ROOT / "src" / "atmosphere.cpp").read_text()

@@ -21,8 +21,8 @@
 ## Audio routing and quiet states
 
 - Ambient omens play on their own mixer slot (`witnessOmenSound`), separate from the existing combat/stare cue (`witnessSound`). An omen can no longer occupy the slot and silently drop a combat cue.
-- When the stalk becomes quiet (feed, concealed, retreat, inspect, inventory, pause or any loss of active capture or combat), `stopWitnessOmen()` clears the omen clip immediately instead of letting the rest of a 3 second clip play over the quiet state. Capture loss, combat loss and a dead or respawning witness are handled at the top of `updateWitness` so early health and mode returns cannot skip the stop.
-- Each omen starts only when its slot is free. The 5 to 11 second gap is longer than the 3 second clip, so omens from this layer do not queue up behind each other.
+- When the stalk becomes quiet (feed, concealed, retreat, inspect, inventory, pause or any loss of active capture or combat), `stopWitnessOmen()` clears the omen clip immediately instead of letting the rest of the omen clip play over the quiet state. Capture loss, combat loss and a dead or respawning witness are handled at the top of `updateWitness` so early health and mode returns cannot skip the stop.
+- Each omen starts only when its slot is free. The 5 to 11 second gap is longer than the longest omen clip (2.8 seconds), so omens from this layer do not queue up behind each other.
 
 ## Limits
 
