@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -77,6 +78,11 @@ int main() {
             const auto over=omen::makeClip(kind,0.2,5.0,9);
             assert(full.stereo==over.stereo);
             for(float sample:over.stereo)assert(std::isfinite(sample) && std::abs(sample)<=0.85);
+            for(double bad:{std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+                const auto invalid=omen::makeClip(kind,0.2,bad,9);
+                assert(rms(invalid.stereo)==0.0);
+                for(float sample:invalid.stereo)assert(std::isfinite(sample));
+            }
         }
     }
 

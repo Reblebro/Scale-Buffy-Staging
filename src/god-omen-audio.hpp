@@ -36,7 +36,7 @@ inline Clip makeClip(Kind kind,double pan,double strength,std::uint32_t salt=0) 
     clip.stereo.resize(std::size_t(clip.frames)*2);
     constexpr double Pi=3.14159265358979323846;
     const double p=safePan(pan);
-    const double gain=std::clamp(strength,0.0,1.0);
+    const double gain=std::isfinite(strength)?std::clamp(strength,0.0,1.0):0.0;
     const double left=0.70-p*0.27,right=0.70+p*0.27;
     std::uint32_t state=247621u+(salt+1u)*0x9e3779b9u;
     double low=0,grain=0,phase=0;
