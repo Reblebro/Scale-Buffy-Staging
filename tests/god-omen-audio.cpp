@@ -56,6 +56,18 @@ int main() {
     assert(lengths[2]==int(2.2*24000));
     assert(lengths[3]==int(2.8*24000));
 
+    // Typical playing strengths stay above an audible floor while remaining
+    // below the combat cue's level.
+    struct Level {omen::Kind kind; double strength; double floor; double ceiling;};
+    for(const auto level:{Level{omen::Kind::NearDrag,0.8,0.010,0.030},
+                          Level{omen::Kind::DistantSnap,0.4,0.006,0.020},
+                          Level{omen::Kind::WatchedBreath,0.5,0.008,0.024},
+                          Level{omen::Kind::DistantCry,0.28,0.006,0.018}}) {
+        const auto clip=omen::makeClip(level.kind,0.0,level.strength,1);
+        const double value=rms(clip.stereo);
+        assert(value>=level.floor && value<=level.ceiling);
+    }
+
     // Pan is finite, clamped and moves the balance left or right.
     const auto left=omen::makeClip(omen::Kind::NearDrag,-2.0,0.7,5);
     const auto right=omen::makeClip(omen::Kind::NearDrag,2.0,0.7,5);

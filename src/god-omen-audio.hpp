@@ -71,7 +71,7 @@ inline Clip makeClip(Kind kind,double pan,double strength,std::uint32_t salt=0) 
             // Soft held breath while the player is being watched.
             const double swell=std::sin(Pi*u);
             const double flutter=0.72+0.28*std::pow(std::sin(t*4.2),2);
-            sampleValue=gain*swell*swell*(0.36*low*flutter+0.050*grain*flutter);
+            sampleValue=gain*swell*swell*(1.00*low*flutter+0.140*grain*flutter);
             break;
         }
         case Kind::DistantCry: {
@@ -79,7 +79,7 @@ inline Clip makeClip(Kind kind,double pan,double strength,std::uint32_t salt=0) 
             phase+=2*Pi*(228.0-30.0*u+13.0*std::sin(t*3.1)+4.0*std::sin(t*8.7))/clip.rate;
             const double tremolo=0.78+0.22*std::sin(t*5.4);
             const double env=std::min(t/0.55,1.0)*std::pow(1.0-u,1.5);
-            sampleValue=gain*tremolo*env*(0.080*std::sin(phase)+0.025*std::sin(phase*2.006+0.8)+0.006*low);
+            sampleValue=gain*tremolo*env*(0.185*std::sin(phase)+0.058*std::sin(phase*2.006+0.8)+0.014*low);
             break;
         }
         case Kind::None: break;
