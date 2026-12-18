@@ -126,6 +126,33 @@ int main(){
     }
     check(checked>50&&outward==checked,"body normals face outward");
 
+    // School choreography stays inside the pool and keeps the tail pivot on
+    // the same hinge as the torso, even while the tail wags.
+    {
+        struct SchoolSpec {Vec center;double rx,rz,bob,speed,phase;};
+        for(const auto spec:{SchoolSpec{{1.8,-.82,-6.8},.45,.45,.10,.35,0.0},
+                             SchoolSpec{{1.1,-.70,-7.5},.32,.28,.08,.42,2.1},
+                             SchoolSpec{{-1.5,-.88,-5.4},.55,.38,.11,.30,4.2}}) {
+            for(int step=0;step<=1200;step+=7){
+                const auto p=lovelingSwimPose(step*.17,spec.phase,spec.center,
+                    spec.rx,spec.rz,spec.bob,spec.speed);
+                check(std::isfinite(p.torso.x)&&std::isfinite(p.torso.y)&&std::isfinite(p.torso.z),
+                      "finite school torso pose");
+                check(std::isfinite(p.tail.x)&&std::isfinite(p.tail.y)&&std::isfinite(p.tail.z),
+                      "finite school tail pose");
+                check(p.torso.x>=-4.&&p.torso.x<=4.&&p.torso.z>=-10.&&p.torso.z<=-2.,
+                      "school torso stays inside pool bounds");
+                check(p.torso.y<-.30,"school fish stays below the water surface");
+                check(std::abs(p.tailYaw-p.yaw)<.20,"gentle tail wag range");
+                const double trunkHalf=ReefFish.length*(1-DynamicTail::TailLengthFraction)*.5;
+                const double tailHalf=ReefFish.length*DynamicTail::TailLengthFraction*.5;
+                const Vec torsoHinge=p.torso+lovelingRotateY(p.yaw,{0,0,trunkHalf});
+                const Vec tailHinge=p.tail+lovelingRotateY(p.tailYaw,{0,0,-tailHalf});
+                check(length(torsoHinge-tailHinge)<1e-9,"tail wags around the shared hinge");
+            }
+        }
+    }
+
     // Deterministic generation stays well below one 120 Hz frame.
     constexpr int builds=200;
     const auto start=std::chrono::steady_clock::now();

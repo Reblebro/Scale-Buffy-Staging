@@ -87,6 +87,41 @@ inline void addPatch(FishMesh& m,const std::vector<Vec>& edge,Vec center,
 }
 } // namespace lovelingdetail
 
+// Small, pure choreography helper shared by the Quest hook and tests.
+// Coordinates are local pool coordinates; the Quest code adds the pool's
+// surface offset and converts yaw to a quaternion. The tail pivot sits on the
+// real two-segment hinge, so a wag never opens a gap at the peduncle.
+struct LovelingSwimPose {
+    Vec torso{},tail{};
+    double yaw{},tailYaw{};
+};
+inline Vec lovelingRotateY(double yaw,Vec v){
+    const double c=std::cos(yaw),s=std::sin(yaw);
+    return {v.x*c+v.z*s,v.y,-v.x*s+v.z*c};
+}
+inline LovelingSwimPose lovelingSwimPose(double time,double phase,const Vec& center,
+    double radiusX,double radiusZ,double bob,double speed,double wag=0.18,
+    double speciesLength=ReefFish.length){
+    if(!std::isfinite(time)||!std::isfinite(phase)||!std::isfinite(speed))time=phase=0.;
+    if(!std::isfinite(radiusX))radiusX=0.;
+    if(!std::isfinite(radiusZ))radiusZ=0.;
+    if(!std::isfinite(bob))bob=0.;
+    if(!std::isfinite(wag))wag=0.;
+    const double orbit=time*speed+phase;
+    const double dx=-radiusX*std::sin(orbit);
+    const double dz=radiusZ*std::cos(orbit);
+    const double yaw=std::atan2(-dx,-dz);
+    const double tailYaw=yaw+wag*std::sin(time*3.1+phase*1.3);
+    const Vec torso{center.x+radiusX*std::cos(orbit),
+        center.y+bob*std::sin(orbit*1.7+phase),
+        center.z+radiusZ*std::sin(orbit)};
+    const double trunkLength=speciesLength*(1-DynamicTail::TailLengthFraction);
+    const double tailHalf=speciesLength*DynamicTail::TailLengthFraction*.5;
+    const Vec hinge=torso+lovelingRotateY(yaw,{0,0,trunkLength*.5});
+    const Vec tail=hinge+lovelingRotateY(tailYaw,{0,0,tailHalf});
+    return {torso,tail,yaw,tailYaw};
+}
+
 inline ReefFishMesh lovelingFishMesh(const Species& species=ReefFish){
     using namespace fishdetail;
     using namespace lovelingdetail;

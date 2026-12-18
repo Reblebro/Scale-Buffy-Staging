@@ -54,10 +54,11 @@ ASan/UBSan. The offscreen helper used for visual review is not committed.
 
 `quest2/app/src/main/cpp/quest.cpp` uploads both Loveling parts with the same
 packed fish vertex format and draws them through the same fish shader after the
-realistic reef fish. It follows a slow bobbing loop near the pool at
-`(1.8, -0.82, -6.8)` with a 0.45 m radius, using `OceanClock` ticks for smooth
-motion independent of frame rate. The packed mesh stays static; the frame path
-adds two model matrices and two indexed draws only.
+realistic reef fish. A small school of three Lovelings follows slow bobbing
+loops near the player, using `OceanClock` ticks for smooth motion independent
+of frame rate. Each fish gets a gentle tail wag around the real two-segment
+hinge from the shared `lovelingSwimPose` helper. The packed mesh stays static;
+the frame path adds six model matrices and six indexed draws for the school.
 
 The APK build check looks for the `VR_FISH mesh=loveling` diagnostic.
 
