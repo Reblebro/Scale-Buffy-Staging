@@ -189,18 +189,20 @@ inline ReefFishMesh lovelingFishMesh(const Species& species=ReefFish){
         computeNormals(out.tail,vStart,iStart);
     }
 
-    // Soft rounded ear fins on top, one on each side of the broad forehead.
+    // Soft rounded ear fins on the upper sides of the broad forehead. Keep
+    // every point on its own side of the top centreline so the two ears stay
+    // separate rounded lobes instead of wrapping over the head.
     for(double side:{-1.,1.}){
-        const Vec root=flankPoint(torsoZ0,trunkLength,.24,1.05,scale,side,.004);
+        const Vec root=flankPoint(torsoZ0,trunkLength,.25,1.18,scale,side,.004);
         const std::array<Vec,8> edge{{
-            flankPoint(torsoZ0,trunkLength,.20,1.42,scale,side,.006),
-            flankPoint(torsoZ0,trunkLength,.17,1.70,scale,side,.012)+Vec{0,.012*scale,0},
-            flankPoint(torsoZ0,trunkLength,.17,1.98,scale,side,.020)+Vec{0,.026*scale,0},
-            flankPoint(torsoZ0,trunkLength,.20,2.22,scale,side,.026)+Vec{0,.024*scale,.008*scale},
-            flankPoint(torsoZ0,trunkLength,.26,2.34,scale,side,.022)+Vec{0,.010*scale,.020*scale},
-            flankPoint(torsoZ0,trunkLength,.32,2.18,scale,side,.016),
-            flankPoint(torsoZ0,trunkLength,.34,1.82,scale,side,.008),
-            flankPoint(torsoZ0,trunkLength,.30,1.32,scale,side,.004),
+            flankPoint(torsoZ0,trunkLength,.18,.95,scale,side,.012)+Vec{0,.040*scale,0},
+            flankPoint(torsoZ0,trunkLength,.15,1.08,scale,side,.022)+Vec{0,.075*scale,0},
+            flankPoint(torsoZ0,trunkLength,.17,1.25,scale,side,.030)+Vec{0,.085*scale,0},
+            flankPoint(torsoZ0,trunkLength,.23,1.38,scale,side,.034)+Vec{0,.070*scale,0},
+            flankPoint(torsoZ0,trunkLength,.31,1.38,scale,side,.028)+Vec{0,.045*scale,0},
+            flankPoint(torsoZ0,trunkLength,.36,1.18,scale,side,.018)+Vec{0,.030*scale,0},
+            flankPoint(torsoZ0,trunkLength,.33,.92,scale,side,.008)+Vec{0,.010*scale,0},
+            flankPoint(torsoZ0,trunkLength,.28,.78,scale,side,.004),
         }};
         addFan(out.trunk,root,edge,[&](float u){
             return finColor(u,{float(.94),float(.35),float(.42)},{float(.99),float(.61),float(.56)},
@@ -208,17 +210,16 @@ inline ReefFishMesh lovelingFishMesh(const Species& species=ReefFish){
         });
     }
 
-    // Short, rounded back crest between the ear fins for a clear silhouette.
+    // Small symmetric back crest between the ear fins, built in the x=0 plane.
     {
-        const Vec root=flankPoint(torsoZ0,trunkLength,.47,1.57,scale,1,.002);
+        const auto topPoint=[&](double t,double lift){
+            const Profile p=lovelingTorsoProfile(t);
+            return Vec{0.,(p.yCenter+p.hUp+lift)*scale,torsoZ0+trunkLength*t};
+        };
+        const Vec root=topPoint(.47,.002);
         const std::array<Vec,7> edge{{
-            flankPoint(torsoZ0,trunkLength,.39,1.35,scale,1,.004),
-            flankPoint(torsoZ0,trunkLength,.35,1.57,scale,1,.012)+Vec{0,.020*scale,0},
-            flankPoint(torsoZ0,trunkLength,.37,1.78,scale,1,.010)+Vec{0,.026*scale,0},
-            flankPoint(torsoZ0,trunkLength,.44,1.90,scale,1,.006)+Vec{0,.018*scale,.018*scale},
-            flankPoint(torsoZ0,trunkLength,.52,1.80,scale,1,.004)+Vec{0,.010*scale,.022*scale},
-            flankPoint(torsoZ0,trunkLength,.57,1.57,scale,1,.002),
-            flankPoint(torsoZ0,trunkLength,.54,1.32,scale,1,.002),
+            topPoint(.37,.006),topPoint(.34,.034),topPoint(.35,.060),
+            topPoint(.42,.068),topPoint(.52,.052),topPoint(.60,.026),topPoint(.62,.004),
         }};
         addFan(out.trunk,root,edge,[&](float u){
             return finColor(u,{float(.93),float(.36),float(.42)},{float(.99),float(.67),float(.55)},

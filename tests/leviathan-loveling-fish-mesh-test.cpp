@@ -81,6 +81,12 @@ int main(){
     check(trunk.maxY-trunk.minY>.40,"tall rounded body with ear fins");
     check((trunk.maxX-trunk.minX)/(trunk.maxY-trunk.minY)>.68,"round body proportions");
     check(tail.maxY-tail.minY>.24,"tall heart caudal fin");
+    int leftEar=0,rightEar=0;
+    for(const auto& v:fish.trunk.vertices){
+        if(v.position.y>.25&&v.position.x>.03)++rightEar;
+        if(v.position.y>.25&&v.position.x<-.03)++leftEar;
+    }
+    check(leftEar>0&&rightEar>0,"paired ear fins stay separate on their own side");
 
     // Heart-shaped tail: both lobes reach the rear tip while the centreline
     // sits back from the tip as a visible heart notch.

@@ -16,7 +16,7 @@ audio, textures or external meshes are used.
 - Big sideways heart caudal fin on a short stubby peduncle. The front point
   grows from the tail hinge, both round lobes reach the rear tip, and a clear
   centre notch makes the heart shape read from either side.
-- Two rounded soft ear fins on top of the head and a small rounded back crest.
+- Two rounded soft ear fins on the upper sides of the head and a small symmetric back crest.
 - Two large rounded mitten-like pectoral hug fins on the flanks and two tiny
   rounded belly fins.
 - Oversized glossy eyes with dark pupils, warm amber irises, cream rims and
@@ -32,7 +32,7 @@ audio, textures or external meshes are used.
 - Torso: 876 vertices, 1622 triangles.
 - Tail: 156 vertices, 280 triangles.
 - Total: 1032 vertices, 1902 triangles, 5706 indices.
-- Height about 0.459 m and full span about 0.531 m at `ReefFish` length 0.8 m.
+- Height about 0.513 m and full span about 0.531 m at `ReefFish` length 0.8 m.
 - Heart notch depth about 0.045 m.
 - Generation time is about 0.062 ms on the test machine. The frame path submits
   the same two indexed draws per eye as the realistic fish.
@@ -43,7 +43,8 @@ audio, textures or external meshes are used.
 `tests/leviathan-loveling-fish-mesh-test.cpp` checks finite positions, normals
 and colors, unit normals, outward body normals, no degenerate triangles, index
 range, vertex/triangle caps, bilateral symmetry, full `DynamicTail` span, round
-body proportions, the heart tail's two mirrored lobes and rear notch, presence
+body proportions, separate paired ear fins, the heart tail's two mirrored lobes
+and rear notch, presence
 of dark pupils, white catch-lights, blush patches, smile strip and warm fins,
 deterministic repeat generation and generation time under one 120 Hz frame.
 
