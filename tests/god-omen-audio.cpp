@@ -68,6 +68,18 @@ int main() {
         assert(value>=level.floor && value<=level.ceiling);
     }
 
+    // Strength is clamped to 0..1: negative is silent, above 1 matches 1.
+    {
+        for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
+            const auto negative=omen::makeClip(kind,0.2,-0.5,9);
+            assert(rms(negative.stereo)==0.0);
+            const auto full=omen::makeClip(kind,0.2,1.0,9);
+            const auto over=omen::makeClip(kind,0.2,5.0,9);
+            assert(full.stereo==over.stereo);
+            for(float sample:over.stereo)assert(std::isfinite(sample) && std::abs(sample)<=0.85);
+        }
+    }
+
     // Clips fade in and out without a click and have almost no DC offset.
     for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
         const auto clip=omen::makeClip(kind,0.0,0.8,42);
