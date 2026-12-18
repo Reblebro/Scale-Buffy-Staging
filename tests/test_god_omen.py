@@ -56,6 +56,32 @@ class GodOmenTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("PASS: omen clips have distinct kinds", run.stdout)
 
+    def test_omen_audio_preview_tool(self):
+        compiler = shutil.which("c++") or shutil.which("g++")
+        self.assertIsNotNone(compiler, "No C++ compiler available")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "omen-audio-preview"
+            build = subprocess.run(
+                [compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
+                 "-I", str(ROOT / "src"), str(ROOT / "tools" / "omen-audio-preview.cpp"),
+                 "-o", str(exe)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(build.returncode, 0, build.stderr)
+            out = Path(tmp) / "wavs"
+            run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            names = ["01-near-drag.wav", "02-distant-snap.wav",
+                     "03-watched-breath.wav", "04-distant-cry.wav"]
+            for name in names:
+                path = out / name
+                self.assertTrue(path.exists(), name)
+                data = path.read_bytes()
+                self.assertGreater(len(data), 44)
+                self.assertEqual(data[:4], b"RIFF")
+                self.assertEqual(data[8:12], b"WAVE")
+                self.assertIn(name, run.stdout)
+
     def test_omen_slot_and_stop_wiring(self):
         atmosphere = (ROOT / "src" / "atmosphere.cpp").read_text()
         game = (ROOT / "src" / "game-expedition.cpp").read_text()

@@ -30,3 +30,14 @@
 - The four omen kinds share the existing stereo mixer and procedural clip path. `src/god-omen-audio.hpp` gives each kind its own length and waveform shape, and there are no new audio assets. Combat cues still use the original `"god."` sound.
 - Audio quality and mix were not heard by the author. The clip generator is checked for distinct kinds, finite samples, safe levels, determinism and clamped pan; a human playtest is still needed.
 - This is an audio presence layer. It does not add damage, movement, saves or new geometry.
+
+## Offline audio preview
+
+To listen to the four clips without loading world assets, build the preview tool on a machine with a C++ compiler:
+
+```
+g++ -std=c++20 -O2 -Isrc tools/omen-audio-preview.cpp -o /tmp/omen-audio-preview
+/tmp/omen-audio-preview /tmp/omen-preview
+```
+
+It writes `01-near-drag.wav`, `02-distant-snap.wav`, `03-watched-breath.wav` and `04-distant-cry.wav` at typical in-game strength and pan values. These are the raw clips, before mixer ambience and master gain. The game still plays the same generator through the shared mixer.
