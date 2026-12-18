@@ -216,16 +216,20 @@ struct Lab {
                 glDrawElements(GL_TRIANGLES,reefFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
             }
             // Friendly Loveling school: player-aware steering with spacing,
-            // pool bounds and a tail wag that follows effort and turns.
+            // pool bounds, playful excitement, banking and a tail wag that
+            // follows effort and turns.
             if(swim.lovelingSchool.initialized){
-                const auto friendlyQuat=[](double yaw){
-                    return scalevr::Quaternion{0,std::sin(yaw*.5),0,std::cos(yaw*.5)};
+                const auto friendlyQuat=[](double yaw,double pitch,double roll){
+                    const scalevr::Quaternion qYaw{0,std::sin(yaw*.5),0,std::cos(yaw*.5)};
+                    const scalevr::Quaternion qPitch{std::sin(pitch*.5),0,0,std::cos(pitch*.5)};
+                    const scalevr::Quaternion qRoll{0,0,std::sin(roll*.5),std::cos(roll*.5)};
+                    return scalevr::compose(scalevr::compose(qYaw,qPitch),qRoll);
                 };
                 for(int fish=0;fish<leviathan::LovelingSchool::Count;++fish){
                     const auto pose=swim.lovelingSchool.pose(fish);
                     const std::array<scalevr::Pose,2> friendlyPoses{{
-                        {pool.world(pose.torso),friendlyQuat(pose.yaw)},
-                        {pool.world(pose.tail),friendlyQuat(pose.tailYaw)},
+                        {pool.world(pose.torso),friendlyQuat(pose.yaw,pose.pitch,pose.roll)},
+                        {pool.world(pose.tail),friendlyQuat(pose.tailYaw,pose.pitch,pose.roll)},
                     }};
                     for(size_t i=0;i<friendlyPoses.size();++i){
                         const auto model=scalevr::model(friendlyPoses[i]);

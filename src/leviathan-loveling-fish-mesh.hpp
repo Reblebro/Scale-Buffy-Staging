@@ -94,10 +94,20 @@ inline void addPatch(FishMesh& m,const std::vector<Vec>& edge,Vec center,
 struct LovelingSwimPose {
     Vec torso{},tail{};
     double yaw{},tailYaw{};
+    double pitch{},roll{};
 };
 inline Vec lovelingRotateY(double yaw,Vec v){
     const double c=std::cos(yaw),s=std::sin(yaw);
     return {v.x*c+v.z*s,v.y,-v.x*s+v.z*c};
+}
+// Full local orientation used for rendering: roll around the body axis, then
+// pitch, then yaw. Matches the yaw * pitch * roll quaternion in Quest.
+inline Vec lovelingRotate(double yaw,double pitch,double roll,Vec v){
+    const double cr=std::cos(roll),sr=std::sin(roll);
+    const double cp=std::cos(pitch),sp=std::sin(pitch);
+    const Vec r{v.x*cr-v.y*sr,v.x*sr+v.y*cr,v.z};
+    const Vec p{r.x,r.y*cp-r.z*sp,r.y*sp+r.z*cp};
+    return lovelingRotateY(yaw,p);
 }
 inline LovelingSwimPose lovelingSwimPose(double time,double phase,const Vec& center,
     double radiusX,double radiusZ,double bob,double speed,double wag=0.18,
@@ -129,12 +139,17 @@ inline LovelingSwimPose lovelingSwimPose(double time,double phase,const Vec& cen
 struct LovelingAgent {
     Vec position{},velocity{};
     double yaw{},tailYaw{},phase{},wagTime{},previousYaw{};
+    double pitch{},roll{};
 };
 struct LovelingSchool {
     static constexpr int Count=3;
     std::array<LovelingAgent,Count> agents{};
     bool initialized=false;
     double elapsed=0.;
+    double slotPhase=0.;
+    double excitement=0.;
+    Vec previousPlayer{};
+    bool hasPlayerSample=false;
 
     static double clampValue(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
     static double wrapAngle(double a){return std::atan2(std::sin(a),std::cos(a));}
@@ -157,8 +172,14 @@ struct LovelingSchool {
             a.tailYaw=0.;
             a.phase=phases[i];
             a.previousYaw=0.;
+            a.pitch=0.;
+            a.roll=0.;
         }
         elapsed=0.;
+        slotPhase=0.;
+        excitement=0.;
+        previousPlayer=p;
+        hasPlayerSample=false;
         initialized=true;
     }
 
@@ -168,14 +189,26 @@ struct LovelingSchool {
         const Vec p=std::isfinite(player.x)&&std::isfinite(player.y)&&std::isfinite(player.z)?
             player:Vec{0.,-.85,-6.8};
         if(!initialized)reset(p);
+        // The school reads swimmer motion: a moving swimmer makes the fish
+        // excited and playful, and a still swimmer lets them settle down.
+        if(hasPlayerSample){
+            const double playerSpeed=clampValue(length(p-previousPlayer)/dt,0.,4.);
+            const double targetExcitement=clampValue(playerSpeed/2.2,0.,1.);
+            const double rate=targetExcitement>excitement?2.2:.8;
+            excitement+=(targetExcitement-excitement)*(1.-std::exp(-dt*rate));
+        }else{
+            hasPlayerSample=true;
+        }
+        previousPlayer=p;
+        slotPhase+=dt*.22*(1.+.85*excitement);
         static constexpr double maxSpeed[Count]={.82,.70,.90};
         static constexpr double depths[Count]={-.84,-.70,-.96};
         static constexpr double baseAngles[Count]={0.35,2.45,4.55};
         static constexpr double radii[Count]={1.85,2.30,1.60};
         for(int i=0;i<Count;++i){
             auto& a=agents[i];
-            const double slotAngle=baseAngles[i]+elapsed*.22+i*.14;
-            const double targetRadius=radii[i]+.12*std::sin(elapsed*.55+i*1.7);
+            const double slotAngle=baseAngles[i]+slotPhase+i*.14;
+            const double targetRadius=radii[i]*(1.-.12*excitement)+.12*std::sin(elapsed*.55+i*1.7);
             Vec target{p.x+std::cos(slotAngle)*targetRadius,
                 depths[i]+.055*std::sin(elapsed*.9+i*1.3),
                 p.z+std::sin(slotAngle)*targetRadius};
@@ -183,7 +216,8 @@ struct LovelingSchool {
             target.z=clampValue(target.z,-9.4,-2.6);
             Vec desired=target-a.position;
             const double dist=length(desired);
-            if(dist>.001)desired=desired*(std::min(maxSpeed[i],dist*1.25)/dist);
+            const double cruise=maxSpeed[i]*(.82+.30*excitement);
+            if(dist>.001)desired=desired*(std::min(cruise,dist*1.25)/dist);
             else desired={};
             // Personal space from the swimmer: do not crowd or bump the player.
             const Vec fromPlayer=a.position-p;
@@ -206,8 +240,8 @@ struct LovelingSchool {
             if(a.position.y<-.56)desired.y+=(-.56-a.position.y)*1.5;
             if(a.position.y>-1.14)desired.y+=(-1.14-a.position.y)*1.5;
             const double desiredLength=length(desired);
-            if(desiredLength>maxSpeed[i])desired=desired*(maxSpeed[i]/desiredLength);
-            const double response=1.-std::exp(-dt*2.8);
+            if(desiredLength>cruise)desired=desired*(cruise/desiredLength);
+            const double response=1.-std::exp(-dt*(2.8+2.2*excitement));
             a.velocity+=(desired-a.velocity)*response;
             const double speed=length(a.velocity);
             const double velocityLimit=maxSpeed[i]+.25;
@@ -219,15 +253,25 @@ struct LovelingSchool {
             const Vec heading=length(a.velocity)>.08?a.velocity:target-a.position;
             double desiredYaw=a.previousYaw;
             if(length(heading)>.001)desiredYaw=std::atan2(-heading.x,-heading.z);
-            const double turn=std::clamp(wrapAngle(desiredYaw-a.yaw),-2.4*dt,2.4*dt);
+            const double turnLimit=(2.4+1.2*excitement)*dt;
+            const double turn=std::clamp(wrapAngle(desiredYaw-a.yaw),-turnLimit,turnLimit);
             a.previousYaw=a.yaw;
             a.yaw=wrapAngle(a.yaw+turn);
+            const double signedTurnRate=turn/dt;
+            const double turnRate=std::abs(signedTurnRate);
+            // Bank into turns and pitch slightly with vertical motion, the way
+            // a soft-bodied fish leans through the water instead of sliding flat.
+            const double rollTarget=clampValue(-signedTurnRate*.16,-.34,.34);
+            const double horizontal=std::hypot(a.velocity.x,a.velocity.z);
+            const double pitchTarget=clampValue(std::atan2(a.velocity.y,horizontal+.25)*.8,-.26,.26);
+            const double leanResponse=1.-std::exp(-dt*(4.5+1.5*excitement));
+            a.roll+=(rollTarget-a.roll)*leanResponse;
+            a.pitch+=(pitchTarget-a.pitch)*leanResponse;
             a.wagTime+=dt;
-            const double turnRate=std::abs(turn)/dt;
             const double vigour=clampValue(length(a.velocity)/.85,0.,1.);
             const double effort=clampValue(turnRate/2.2,0.,1.);
-            const double amplitude=.09+.15*vigour+.05*effort;
-            const double frequency=2.4+3.8*vigour+1.6*effort;
+            const double amplitude=.09+.15*vigour+.05*effort+.035*excitement;
+            const double frequency=2.4+3.8*vigour+1.6*effort+1.4*excitement;
             a.tailYaw=wrapAngle(a.yaw+amplitude*std::sin(a.wagTime*frequency+a.phase));
         }
         elapsed+=dt;
@@ -237,9 +281,9 @@ struct LovelingSchool {
         const auto& a=agents[std::clamp(i,0,Count-1)];
         const double trunkLength=speciesLength*(1-DynamicTail::TailLengthFraction);
         const double tailHalf=speciesLength*DynamicTail::TailLengthFraction*.5;
-        const Vec hinge=a.position+lovelingRotateY(a.yaw,{0,0,trunkLength*.5});
-        const Vec tail=hinge+lovelingRotateY(a.tailYaw,{0,0,tailHalf});
-        return {a.position,tail,a.yaw,a.tailYaw};
+        const Vec hinge=a.position+lovelingRotate(a.yaw,a.pitch,a.roll,{0,0,trunkLength*.5});
+        const Vec tail=hinge+lovelingRotate(a.tailYaw,a.pitch,a.roll,{0,0,tailHalf});
+        return {a.position,tail,a.yaw,a.tailYaw,a.pitch,a.roll};
     }
 };
 

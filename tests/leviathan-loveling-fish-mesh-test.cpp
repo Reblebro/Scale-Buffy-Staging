@@ -180,11 +180,13 @@ int main(){
                 check(a.position.y>=-1.16&&a.position.y<=-.54,"school stays below the surface and above the bed guard");
                 maxSpeed=std::max(maxSpeed,length(a.velocity));
                 maxWag=std::max(maxWag,std::abs(LovelingSchool::wrapAngle(a.tailYaw-a.yaw)));
+                check(std::isfinite(a.pitch)&&std::isfinite(a.roll),"finite school lean");
+                check(std::abs(a.pitch)<=.261&&std::abs(a.roll)<=.341,"school lean stays bounded");
                 const auto pose=school.pose(i);
                 const double trunkHalf=ReefFish.length*(1-DynamicTail::TailLengthFraction)*.5;
                 const double tailHalf=ReefFish.length*DynamicTail::TailLengthFraction*.5;
-                const Vec h1=pose.torso+lovelingRotateY(pose.yaw,{0,0,trunkHalf});
-                const Vec h2=pose.tail+lovelingRotateY(pose.tailYaw,{0,0,-tailHalf});
+                const Vec h1=pose.torso+lovelingRotate(pose.yaw,pose.pitch,pose.roll,{0,0,trunkHalf});
+                const Vec h2=pose.tail+lovelingRotate(pose.tailYaw,pose.pitch,pose.roll,{0,0,-tailHalf});
                 check(length(h1-h2)<1e-9,"school tail hinges with torso");
                 for(int j=i+1;j<LovelingSchool::Count;++j)
                     minPair=std::min(minPair,length(school.agents[i].position-school.agents[j].position));
@@ -212,6 +214,37 @@ int main(){
         check(after<before-1.5,"school follows the moving player");
         for(const auto& a:school.agents)
             check(std::isfinite(a.position.x)&&std::isfinite(a.position.z),"school stays finite after chase");
+    }
+    {
+        // Swimmer motion wakes the school up: moving fast raises excitement,
+        // tightens the orbit, speeds up the tail and adds a visible bank.
+        LovelingSchool calm,playful;
+        const Vec centre{0.,-.85,-6.8};
+        calm.reset(centre);
+        playful.reset(centre);
+        for(int i=0;i<120;++i)calm.step(1./60.,centre);
+        double calmWag=0.;
+        for(const auto& a:calm.agents)calmWag=std::max(calmWag,std::abs(LovelingSchool::wrapAngle(a.tailYaw-a.yaw)));
+        double maxRoll=0.,maxPitch=0.;
+        for(int step=0;step<120;++step){
+            const double t=step/60.;
+            const Vec moving{1.7*std::cos(t*1.9),-.85,-6.8+1.7*std::sin(t*1.9)};
+            playful.step(1./60.,moving);
+            for(const auto& a:playful.agents){
+                maxRoll=std::max(maxRoll,std::abs(a.roll));
+                maxPitch=std::max(maxPitch,std::abs(a.pitch));
+            }
+        }
+        check(calm.excitement<.08,"still swimmer keeps the school calm");
+        check(playful.excitement>.55,"fast swimmer raises school excitement");
+        check(playful.excitement<=1.0001,"school excitement stays bounded");
+        check(playful.slotPhase>calm.slotPhase,"excited school circles faster");
+        check(maxRoll>.02&&maxRoll<=.341,"turning school banks into turns");
+        check(maxPitch>0.&&maxPitch<=.261,"vertical motion pitches the school slightly");
+        double playfulWag=0.;
+        for(const auto& a:playful.agents)playfulWag=std::max(playfulWag,std::abs(LovelingSchool::wrapAngle(a.tailYaw-a.yaw)));
+        check(playfulWag>calmWag,"excited school wags its tail harder");
+        check(playfulWag<.40,"excited tail wag stays cute and bounded");
     }
     {
         // Bad input is ignored or sanitized without creating invalid poses.
