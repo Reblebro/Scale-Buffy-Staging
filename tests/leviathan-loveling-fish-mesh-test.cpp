@@ -247,6 +247,57 @@ int main(){
         check(playfulWag<.40,"excited tail wag stays cute and bounded");
     }
     {
+        // A calm swimmer gets a friendly visit: the friendly fish stop their
+        // orbit, hover close and turn their faces toward the swimmer, while
+        // the shy fish keeps circling and does not stare.
+        LovelingSchool school;
+        const Vec centre{0.,-.85,-6.8};
+        school.reset(centre);
+        for(int i=0;i<60*10;++i)school.step(1./60.,centre);
+        int greeters=0;
+        for(int i=0;i<LovelingSchool::Count;++i){
+            const auto& a=school.agents[i];
+            check(std::isfinite(a.lookBlend)&&a.lookBlend>=0.&&a.lookBlend<=1.0001,"look blend stays bounded");
+            check(std::abs(a.roll)<=.341&&std::abs(a.pitch)<=.261,"greeting head tilt stays bounded");
+            if(a.lookBlend>.6){
+                ++greeters;
+                const double dist=length(a.position-centre);
+                check(dist>0.9&&dist<1.8,"greeting fish hovers a friendly distance from the swimmer");
+                const Vec forward=lovelingRotate(a.yaw,a.pitch,a.roll,{0,0,-1});
+                const Vec toSwimmer=unit(centre-a.position);
+                check(dot(forward,toSwimmer)>.72,"greeting fish faces the swimmer");
+            }
+            const auto pose=school.pose(i);
+            const double trunkHalf=ReefFish.length*(1-DynamicTail::TailLengthFraction)*.5;
+            const double tailHalf=ReefFish.length*DynamicTail::TailLengthFraction*.5;
+            const Vec h1=pose.torso+lovelingRotate(pose.yaw,pose.pitch,pose.roll,{0,0,trunkHalf});
+            const Vec h2=pose.tail+lovelingRotate(pose.tailYaw,pose.pitch,pose.roll,{0,0,-tailHalf});
+            check(length(h1-h2)<1e-9,"greeting tail still hinges with the torso");
+        }
+        check(greeters>=1,"calm swimmer gets at least one friendly face-to-face visit");
+        check(school.agents[1].lookBlend<.25,"shy fish keeps orbiting instead of staring");
+    }
+    {
+        // A fast swimmer is led by the bold fish, which swims just ahead of
+        // the swimmer while excitement is high, then stays inside the pool.
+        LovelingSchool school;
+        Vec player{-1.2,-.85,-3.0};
+        school.reset(player);
+        double bestAhead=-1e9;
+        for(int i=0;i<60*3.5;++i){
+            player.z-=1.6/60.;
+            school.step(1./60.,player);
+            for(const auto& a:school.agents){
+                check(a.position.x>=-3.41&&a.position.x<=3.41&&a.position.z>=-9.46&&a.position.z<=-2.54,
+                      "leading fish stays inside the pool footprint");
+                check(a.position.y>=-1.16&&a.position.y<=-.54,"leading fish stays in the water column");
+            }
+            if(i>60)bestAhead=std::max(bestAhead,player.z-school.agents[2].position.z);
+        }
+        check(school.excitement>.4,"fast swimmer excites the school for the lead");
+        check(bestAhead>.8,"bold fish swims ahead of a fast swimmer");
+    }
+    {
         // Bad input is ignored or sanitized without creating invalid poses.
         LovelingSchool school;
         school.reset({std::nan(""),-.85,-6.8});

@@ -62,13 +62,21 @@ The shared `LovelingSchool` steers three fish at the fixed 120 Hz physics step:
   swimmer lets the school settle down again.
 - Fish bank into turns and pitch slightly with vertical motion, using a
   full orientation that matches the Quest quaternion.
+- Each fish has its own small personality. When the swimmer stays calm, the
+  friendly fish stop orbiting and hover a friendly distance away, turned so
+  their glossy eyes and smile face the swimmer, with a small playful head
+  tilt. The shy fish keeps circling instead. When the swimmer moves fast,
+  the bold fish gets a short playful sprint and swims just ahead of the
+  swimmer like a guide before drifting back to its orbit slot.
 - All fish keep personal space from the swimmer and from each other.
 - Soft pool walls and depth guards keep the school inside the water.
 - Heading turns at a bounded rate, and tail wag amplitude and speed follow
   swimming effort, turn rate and excitement around the real two-segment hinge.
 
 The steering is deterministic, sanitizes non-finite inputs, and does not touch
-the player physics or the shared water field.
+the player physics or the shared water field. Tests cover calm visits with
+face-to-face heading, shy-fish restraint, bounded head tilt, and the bold
+fish leading a fast swimmer inside the pool.
 
 ## Quest integration
 

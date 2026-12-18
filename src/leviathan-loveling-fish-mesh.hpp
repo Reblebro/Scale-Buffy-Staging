@@ -140,6 +140,8 @@ struct LovelingAgent {
     Vec position{},velocity{};
     double yaw{},tailYaw{},phase{},wagTime{},previousYaw{};
     double pitch{},roll{};
+    // 0..1: how strongly this fish is hovering and looking at the swimmer.
+    double lookBlend{};
 };
 struct LovelingSchool {
     static constexpr int Count=3;
@@ -150,6 +152,14 @@ struct LovelingSchool {
     double excitement=0.;
     Vec previousPlayer{};
     bool hasPlayerSample=false;
+
+    // One little personality per fish, so the school reads as three friends
+    // instead of three copies. Fish 0 is friendly and comes to look at a calm
+    // swimmer, fish 1 is shy and keeps orbiting, fish 2 is bold: it peeks
+    // closer and races ahead to lead a fast swimmer.
+    static constexpr double curiosity[Count]={.95,.12,.90};
+    static constexpr double visitRadius[Count]={1.10,1.70,1.24};
+    static constexpr double leadBias[Count]={.35,0.,1.};
 
     static double clampValue(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
     static double wrapAngle(double a){return std::atan2(std::sin(a),std::cos(a));}
@@ -174,6 +184,7 @@ struct LovelingSchool {
             a.previousYaw=0.;
             a.pitch=0.;
             a.roll=0.;
+            a.lookBlend=0.;
         }
         elapsed=0.;
         slotPhase=0.;
@@ -191,8 +202,10 @@ struct LovelingSchool {
         if(!initialized)reset(p);
         // The school reads swimmer motion: a moving swimmer makes the fish
         // excited and playful, and a still swimmer lets them settle down.
+        Vec playerVelocity{};
         if(hasPlayerSample){
-            const double playerSpeed=clampValue(length(p-previousPlayer)/dt,0.,4.);
+            playerVelocity=(p-previousPlayer)*(1./dt);
+            const double playerSpeed=clampValue(length(playerVelocity),0.,4.);
             const double targetExcitement=clampValue(playerSpeed/2.2,0.,1.);
             const double rate=targetExcitement>excitement?2.2:.8;
             excitement+=(targetExcitement-excitement)*(1.-std::exp(-dt*rate));
@@ -200,6 +213,9 @@ struct LovelingSchool {
             hasPlayerSample=true;
         }
         previousPlayer=p;
+        const double playerSpeed=clampValue(length(playerVelocity),0.,4.);
+        const double playerHoriz=std::hypot(playerVelocity.x,playerVelocity.z);
+        const bool stillSwimmer=playerSpeed<.30&&excitement<.35&&elapsed>.6;
         slotPhase+=dt*.22*(1.+.85*excitement);
         static constexpr double maxSpeed[Count]={.82,.70,.90};
         static constexpr double depths[Count]={-.84,-.70,-.96};
@@ -214,9 +230,51 @@ struct LovelingSchool {
                 p.z+std::sin(slotAngle)*targetRadius};
             target.x=clampValue(target.x,-3.35,3.35);
             target.z=clampValue(target.z,-9.4,-2.6);
+            // A calm swimmer is worth a look: friendly fish stop their orbit
+            // and hover close, turned to face the swimmer. Shy fish keep
+            // circling and the bold one peeks a little nearer.
+            const double distanceToPlayer=length(p-a.position);
+            const bool canVisit=curiosity[i]>.5&&stillSwimmer&&
+                distanceToPlayer<2.9&&distanceToPlayer>.9;
+            const double lookTarget=canVisit?1.:0.;
+            a.lookBlend+=(lookTarget-a.lookBlend)*(1.-std::exp(-dt*2.6));
+            if(canVisit){
+                Vec bearing{a.position.x-p.x,0.,a.position.z-p.z};
+                double bearingLength=length(bearing);
+                if(bearingLength<.05){
+                    bearing={std::cos(a.phase),0.,std::sin(a.phase)};
+                    bearingLength=1.;
+                }
+                const double radius=visitRadius[i]+.05*std::sin(elapsed*.7+i);
+                target={p.x+bearing.x/bearingLength*radius,
+                        depths[i]+.05*std::sin(elapsed*1.1+i*1.3),
+                        p.z+bearing.z/bearingLength*radius};
+                target.x=clampValue(target.x,-3.35,3.35);
+                target.z=clampValue(target.z,-9.4,-2.6);
+            }
+            // An excited bold fish races just ahead of a fast swimmer, like a
+            // puppy leading the way, then drifts back to its orbit slot.
+            const double leadWeight=leadBias[i]*clampValue((excitement-.35)/.45,0.,1.);
+            const bool leading=leadWeight>.001&&playerHoriz>.45;
+            if(leading){
+                const Vec dir{playerVelocity.x/playerHoriz,0.,playerVelocity.z/playerHoriz};
+                // Aim well ahead so the fish meets the swimmer's path at
+                // a steady distance instead of trailing at a fixed point.
+                const double leadDistance=1.15+.85*playerHoriz+.15*std::sin(elapsed*1.5+i);
+                const double sway=.22*std::sin(elapsed*2.1+i*1.4);
+                const Vec ahead{p.x+dir.x*leadDistance-dir.z*sway,
+                                depths[i]+.05*std::sin(elapsed*.9+i*1.3),
+                                p.z+dir.z*leadDistance+dir.x*sway};
+                target=target+(ahead-target)*leadWeight;
+                target.x=clampValue(target.x,-3.35,3.35);
+                target.z=clampValue(target.z,-9.4,-2.6);
+            }
             Vec desired=target-a.position;
             const double dist=length(desired);
-            const double cruise=maxSpeed[i]*(.82+.30*excitement);
+            // The bold fish gets a playful sprint so it can actually pull
+            // ahead of a fast swimmer instead of trailing behind.
+            const double leadBurst=leading?1.+1.55*leadWeight:1.;
+            const double cruise=maxSpeed[i]*(.82+.30*excitement)*leadBurst;
             if(dist>.001)desired=desired*(std::min(cruise,dist*1.25)/dist);
             else desired={};
             // Personal space from the swimmer: do not crowd or bump the player.
@@ -244,7 +302,7 @@ struct LovelingSchool {
             const double response=1.-std::exp(-dt*(2.8+2.2*excitement));
             a.velocity+=(desired-a.velocity)*response;
             const double speed=length(a.velocity);
-            const double velocityLimit=maxSpeed[i]+.25;
+            const double velocityLimit=(maxSpeed[i]+.25)*leadBurst;
             if(speed>velocityLimit)a.velocity=a.velocity*(velocityLimit/speed);
             a.position+=a.velocity*dt;
             a.position.x=clampValue(a.position.x,-3.40,3.40);
@@ -253,6 +311,14 @@ struct LovelingSchool {
             const Vec heading=length(a.velocity)>.08?a.velocity:target-a.position;
             double desiredYaw=a.previousYaw;
             if(length(heading)>.001)desiredYaw=std::atan2(-heading.x,-heading.z);
+            // While greeting, turn the face toward the swimmer so the big
+            // glossy eyes and smile actually meet the player's eyes.
+            const Vec toPlayer=p-a.position;
+            const double faceFlat=std::hypot(toPlayer.x,toPlayer.z);
+            if(a.lookBlend>.001&&faceFlat>.25){
+                const double faceYaw=std::atan2(-toPlayer.x,-toPlayer.z);
+                desiredYaw=wrapAngle(desiredYaw+wrapAngle(faceYaw-desiredYaw)*a.lookBlend);
+            }
             const double turnLimit=(2.4+1.2*excitement)*dt;
             const double turn=std::clamp(wrapAngle(desiredYaw-a.yaw),-turnLimit,turnLimit);
             a.previousYaw=a.yaw;
@@ -261,9 +327,17 @@ struct LovelingSchool {
             const double turnRate=std::abs(signedTurnRate);
             // Bank into turns and pitch slightly with vertical motion, the way
             // a soft-bodied fish leans through the water instead of sliding flat.
-            const double rollTarget=clampValue(-signedTurnRate*.16,-.34,.34);
+            double rollTarget=-signedTurnRate*.16;
+            // A small playful head tilt while looking at the swimmer.
+            rollTarget+=a.lookBlend*.09*std::sin(elapsed*.8+a.phase*1.9);
+            rollTarget=clampValue(rollTarget,-.34,.34);
             const double horizontal=std::hypot(a.velocity.x,a.velocity.z);
-            const double pitchTarget=clampValue(std::atan2(a.velocity.y,horizontal+.25)*.8,-.26,.26);
+            double pitchTarget=clampValue(std::atan2(a.velocity.y,horizontal+.25)*.8,-.26,.26);
+            if(a.lookBlend>.001&&faceFlat>.25){
+                const double lookPitch=clampValue(std::atan2(toPlayer.y,faceFlat+.15)*.7,-.22,.22);
+                pitchTarget+= (lookPitch-pitchTarget)*a.lookBlend;
+                pitchTarget=clampValue(pitchTarget,-.26,.26);
+            }
             const double leanResponse=1.-std::exp(-dt*(4.5+1.5*excitement));
             a.roll+=(rollTarget-a.roll)*leanResponse;
             a.pitch+=(pitchTarget-a.pitch)*leanResponse;
