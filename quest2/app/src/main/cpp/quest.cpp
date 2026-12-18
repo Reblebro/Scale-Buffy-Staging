@@ -21,6 +21,7 @@
 #include "vr-visibility.hpp"
 #include "leviathan-quest-swim.hpp"
 #include "leviathan-fish-mesh.hpp"
+#include "leviathan-loveling-fish-mesh.hpp"
 #include "leviathan-swim-terrain.hpp"
 #include "vr-save-worker.hpp"
 #include "vr-save-schedule.hpp"
@@ -103,6 +104,7 @@ struct Lab {
     Mesh waterMesh;
     std::array<Mesh,16> johnParts{};
     std::array<FishMesh,2> reefFishParts{};
+    std::array<FishMesh,2> friendlyFishParts{};
     std::array<Chunk,scalevr::ChunkCount> chunks{};
     Vec streamCenter{};
     unsigned streamLoads{},streamEvictions{},streamAsync{},streamStale{},streamUrgent{};
@@ -170,6 +172,16 @@ struct Lab {
             fishMesh.trunk.triangleCount(),fishMesh.tail.triangleCount(),
             fishMesh.trunk.triangleCount()+fishMesh.tail.triangleCount());
         log(fishSummary);
+        const auto friendlyMesh=leviathan::lovelingFishMesh();
+        uploadFishMesh(friendlyFishParts[0],friendlyMesh.trunk);
+        uploadFishMesh(friendlyFishParts[1],friendlyMesh.tail);
+        require(friendlyFishParts[0].count>0&&friendlyFishParts[1].count>0,"loveling fish mesh upload");
+        char friendlySummary[192];
+        std::snprintf(friendlySummary,sizeof friendlySummary,
+            "VR_FISH mesh=loveling trunk_tris=%zu tail_tris=%zu total_tris=%zu draw_calls=2",
+            friendlyMesh.trunk.triangleCount(),friendlyMesh.tail.triangleCount(),
+            friendlyMesh.trunk.triangleCount()+friendlyMesh.tail.triangleCount());
+        log(friendlySummary);
         log("VR_SWIM pool, John proxy and autonomous reef creature meshes ready");
     }
     void drawWater(const scalevr::Matrix& m,Vec cameraPos){
@@ -202,6 +214,27 @@ struct Lab {
                 glUniformMatrix4fv(fishModel,1,GL_FALSE,model.data());
                 glBindVertexArray(reefFishParts[i].vao);
                 glDrawElements(GL_TRIANGLES,reefFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
+            }
+            // Friendly Loveling companion: slow bobbing loop near the player.
+            const double friendlyTime=double(swim.clock.ticks())/120.0;
+            const double friendlyOrbit=friendlyTime*.35;
+            const Vec friendlyLocal{1.8+.45*std::cos(friendlyOrbit),
+                -.82+.10*std::sin(friendlyOrbit*1.7),
+                -6.8+.45*std::sin(friendlyOrbit)};
+            const double friendlyYaw=Pi-friendlyOrbit;
+            const scalevr::Quaternion friendlyQ{0,std::sin(friendlyYaw*.5),0,std::cos(friendlyYaw*.5)};
+            const Vec friendlyTorsoPos=pool.world(friendlyLocal);
+            const std::array<scalevr::Pose,2> friendlyPoses{{
+                {friendlyTorsoPos,friendlyQ},
+                {friendlyTorsoPos+scalevr::rotate(friendlyQ,{0,0,.4}),friendlyQ},
+            }};
+            for(size_t i=0;i<friendlyPoses.size();++i){
+                const auto model=scalevr::model(friendlyPoses[i]);
+                const auto transform=scalevr::multiply(m,model);
+                glUniformMatrix4fv(fishMvp,1,GL_FALSE,transform.data());
+                glUniformMatrix4fv(fishModel,1,GL_FALSE,model.data());
+                glBindVertexArray(friendlyFishParts[i].vao);
+                glDrawElements(GL_TRIANGLES,friendlyFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
             }
             glUseProgram(program);
             glUniformMatrix4fv(matrix,1,GL_FALSE,m.data());
@@ -408,6 +441,7 @@ struct Lab {
             glDeleteBuffers(1,&arenaVbo);glDeleteVertexArrays(1,&arenaVao);
             glDeleteBuffers(1,&horizonVbo);glDeleteVertexArrays(1,&horizonVao);
             freeMesh(waterMesh);for(auto& part:johnParts)freeMesh(part);for(auto& part:reefFishParts)freeFishMesh(part);
+            for(auto& part:friendlyFishParts)freeFishMesh(part);
             for(auto& chunk:chunks){freeMesh(chunk.terrain);freeMesh(chunk.blocks);}
             glDeleteBuffers(1,&selectionVbo);glDeleteVertexArrays(1,&selectionVao);
             glDeleteBuffers(1,&handVbo);glDeleteVertexArrays(1,&handVao);

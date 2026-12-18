@@ -35,10 +35,17 @@ jobs:
       - name: Reef fish render mesh geometry and 120 Hz frame budget
         run: |
           set -euo pipefail
-          c++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Werror tests/leviathan-fish-mesh-test.cpp -o /tmp/leviathan-fish-mesh
+          c++ -std=c++20 -Isrc -O2 -Wall -Wextra -Wpedantic -Werror tests/leviathan-fish-mesh-test.cpp -o /tmp/leviathan-fish-mesh
           /tmp/leviathan-fish-mesh
-          c++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/leviathan-fish-mesh-test.cpp -o /tmp/leviathan-fish-mesh-san
+          c++ -std=c++20 -Isrc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/leviathan-fish-mesh-test.cpp -o /tmp/leviathan-fish-mesh-san
           /tmp/leviathan-fish-mesh-san
+      - name: Loveling friendly fish render mesh geometry and 120 Hz frame budget
+        run: |
+          set -euo pipefail
+          c++ -std=c++20 -Isrc -O2 -Wall -Wextra -Wpedantic -Werror tests/leviathan-loveling-fish-mesh-test.cpp -o /tmp/leviathan-loveling-fish-mesh
+          /tmp/leviathan-loveling-fish-mesh
+          c++ -std=c++20 -Isrc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/leviathan-loveling-fish-mesh-test.cpp -o /tmp/leviathan-loveling-fish-mesh-san
+          /tmp/leviathan-loveling-fish-mesh-san
       - name: Tracked swimming sanitizer
         run: c++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/leviathan-quest-swim-test.cpp -o /tmp/leviathan-quest-swim-san && /tmp/leviathan-quest-swim-san
       - name: Fail-closed native human COM face-support transaction
@@ -133,6 +140,7 @@ jobs:
               assert b'immersion=%.3f contacts=%u' in z.read('lib/arm64-v8a/libscale_quest.so'), 'swim contact metrics not packaged'
               assert b'VR_SWIM pool, John proxy and autonomous reef creature meshes ready' in z.read('lib/arm64-v8a/libscale_quest.so'), 'water and player mesh were not packaged'
               assert b'VR_FISH mesh=realistic trunk_tris=%zu tail_tris=%zu total_tris=%zu draw_calls=2' in z.read('lib/arm64-v8a/libscale_quest.so'), 'realistic reef fish mesh diagnostics missing'
+              assert b'VR_FISH mesh=loveling trunk_tris=%zu tail_tris=%zu total_tris=%zu draw_calls=2' in z.read('lib/arm64-v8a/libscale_quest.so'), 'friendly Loveling fish mesh diagnostics missing'
               assert b'VR_REFRESH requested=120' in z.read('lib/arm64-v8a/libscale_quest.so'), '120 Hz refresh request missing'
               assert b'VR_AUTONOMY ticks=' in z.read('lib/arm64-v8a/libscale_quest.so'), 'autonomous reef creature was not packaged'
               assert b'route_q=%u route_cells=%u' in z.read('lib/arm64-v8a/libscale_quest.so'), 'autonomy route diagnostics were not packaged'
