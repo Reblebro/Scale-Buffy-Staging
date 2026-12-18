@@ -68,6 +68,16 @@ int main() {
         assert(value>=level.floor && value<=level.ceiling);
     }
 
+    // Clips fade in and out without a click and have almost no DC offset.
+    for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
+        const auto clip=omen::makeClip(kind,0.0,0.8,42);
+        assert(std::abs(clip.stereo.front())<=0.002f);
+        assert(std::abs(clip.stereo[clip.stereo.size()-1])<=0.002f);
+        double sum=0.0;
+        for(float sample:clip.stereo)sum+=double(sample);
+        assert(std::abs(sum/double(clip.stereo.size()))<0.005);
+    }
+
     // Pan is finite, clamped and moves the balance left or right.
     const auto left=omen::makeClip(omen::Kind::NearDrag,-2.0,0.7,5);
     const auto right=omen::makeClip(omen::Kind::NearDrag,2.0,0.7,5);
