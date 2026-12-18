@@ -113,6 +113,26 @@ int main() {
         assert(nan.stereo==center.stereo);
     }
 
+    // Every kind pans across the full valid range and is identical at centre;
+    // out-of-range pan values clamp to the same stereo field.
+    for(const auto kind:{omen::Kind::NearDrag,omen::Kind::DistantSnap,omen::Kind::WatchedBreath,omen::Kind::DistantCry}) {
+        const auto center=omen::makeClip(kind,0.0,0.7,5);
+        for(int i=0;i<center.frames;++i)
+            assert(center.stereo[std::size_t(i)*2]==center.stereo[std::size_t(i)*2+1]);
+        const auto leftPan=omen::makeClip(kind,-1.0,0.7,5);
+        const auto rightPan=omen::makeClip(kind,1.0,0.7,5);
+        double leftL=0,leftR=0,rightL=0,rightR=0;
+        for(int i=0;i<leftPan.frames;++i) {
+            leftL+=std::abs(leftPan.stereo[std::size_t(i)*2]);
+            leftR+=std::abs(leftPan.stereo[std::size_t(i)*2+1]);
+            rightL+=std::abs(rightPan.stereo[std::size_t(i)*2]);
+            rightR+=std::abs(rightPan.stereo[std::size_t(i)*2+1]);
+        }
+        assert(leftL>leftR && rightR>rightL);
+        assert(omen::makeClip(kind,-7.0,0.7,5).stereo==leftPan.stereo);
+        assert(omen::makeClip(kind,7.0,0.7,5).stereo==rightPan.stereo);
+    }
+
     std::cout<<"PASS: omen clips have distinct kinds, safe levels and clamped pan\n";
     return 0;
 }

@@ -101,6 +101,7 @@ class GodOmenTests(unittest.TestCase):
         self.assertIn("void stopWitnessOmen(){", atmosphere)
         self.assertIn("witnessOmenSound(cue->kind,cue->pan,cue->strength)", game)
         self.assertIn("else if(witnessOmens.justStopped())stopWitnessOmen();", game)
+        self.assertIn("if(kind==omen::Kind::None || !std::isfinite(strength) || strength<=0.0)return;", atmosphere)
 
     def test_omen_quiet_on_capture_loss_and_pause(self):
         game = (ROOT / "src" / "game-expedition.cpp").read_text()

@@ -535,6 +535,8 @@ void witnessSound(double pan,double strength){
     queueWitnessClip(1,pan,strength);
 }
 void witnessOmenSound(omen::Kind kind,double pan,double strength){
+    // Ignore empty or inaudible requests before they can occupy the omen slot.
+    if(kind==omen::Kind::None || !std::isfinite(strength) || strength<=0.0)return;
     static std::uint32_t salt=0;
     auto clip=omen::makeClip(kind,pan,strength,++salt);
     if(clip.frames>0)queueHorrorClip(4,std::move(clip.stereo),2);
