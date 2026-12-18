@@ -111,7 +111,7 @@ private:
             cue.strength=std::clamp(0.62-0.009*(in.range-8.0),0.35,0.62);
             break;
         case Kind::DistantCry:
-            cue.pan=-pan*0.6;
+            cue.pan=pan*0.6;
             cue.strength=std::clamp(0.34-0.003*(in.range-34.0),0.22,0.34);
             break;
         case Kind::None:

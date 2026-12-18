@@ -145,6 +145,35 @@ int main() {
     }
     assert(sawBreath && sawCry);
 
+    // Every kind keeps the lateral side of the input pan; only the width
+    // changes between close and distant cues.
+    {
+        struct PanCase {double range;bool watched;omen::Kind kind;double factor;};
+        for(const auto test:{PanCase{5.0,false,omen::Kind::NearDrag,1.0},
+                             PanCase{20.0,false,omen::Kind::DistantSnap,0.7},
+                             PanCase{20.0,true,omen::Kind::WatchedBreath,0.45},
+                             PanCase{48.0,false,omen::Kind::DistantCry,0.6}}) {
+            for(double side:{1.0,-1.0}) {
+                omen::Director director(41);
+                omen::Input in;
+                in.active=true;
+                in.watched=test.watched;
+                in.range=test.range;
+                in.pan=0.6*side;
+                bool saw=false;
+                for(int i=0;i<60*30 && !saw;++i) {
+                    if(const auto cue=director.tick(1.0/60.0,in)) {
+                        assert(cue->kind==test.kind);
+                        assert(cue->pan*side>0.0);
+                        assert(std::abs(cue->pan-test.factor*0.6*side)<1e-9);
+                        saw=true;
+                    }
+                }
+                assert(saw);
+            }
+        }
+    }
+
     // NaN and out-of-range inputs fail safe.
     {
         omen::Director director(19);
