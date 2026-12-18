@@ -49,6 +49,14 @@ class GodOmenTests(unittest.TestCase):
         self.assertIn("witnessOmenSound(cue->pan,cue->strength)", game)
         self.assertIn("else if(witnessOmens.justStopped())stopWitnessOmen();", game)
 
+    def test_omen_quiet_on_capture_loss_and_pause(self):
+        game = (ROOT / "src" / "game-expedition.cpp").read_text()
+        keys = (ROOT / "src" / "game.cpp").read_text()
+        # Capture loss must tick the director even when updateWitness returns early.
+        self.assertIn("if(!wantsCapture() || !combatEnabled){\n        witnessOmens.tick(dt,omen::Input{});\n        if(witnessOmens.justStopped())stopWitnessOmen();", game)
+        # Entering pause cuts an omen clip that would otherwise play under the menu.
+        self.assertIn("if(paused){\n            witnessOmens.tick(1.0,omen::Input{});\n            stopWitnessOmen();", keys)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -940,6 +940,10 @@ void Game::key(int key) {
         else if(inventory){inventory=false;}
         else if(crafting||materials||electrical||map){crafting=materials=electrical=map=false;}
         else paused=!paused;
+        if(paused){
+            witnessOmens.tick(1.0,omen::Input{});
+            stopWitnessOmen();
+        }
         return;
     }
     if(paused){
