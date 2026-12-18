@@ -9,9 +9,10 @@
 | `NearDrag` | not watched, range 3 to under 14 body scales | 0.55 to 0.95, louder when closer | 2.6 s low wet pulsing drag |
 | `DistantSnap` | not watched, range 10 to 34 | 0.25 to 0.52 | 0.55 s short dry crack |
 | `DistantCry` | not watched, range 34 to 64 | 0.22 to 0.34 | 2.8 s falling wail with tremolo |
-| `WatchedBreath` | watched, range 8 to 40 | 0.35 to 0.62 | 2.2 s soft held breath |
+| `WatchedBreath` | watched, range 8 to 20 | 0.51 to 0.62 | 2.2 s soft held breath |
 
 - Range is measured in body-scale units, the same unit used by the existing stalk range checks.
+- The game counts `"god."` as watched only within 20 body scales. A watched flag beyond 20 is treated as not watched, so the distance cues still play.
 - Cues are silent while inactive, outside range 3 to 64, or with non-finite input.
 - The first cue waits 3.5 to 7 seconds after activation. Later cues are 5 to 11 seconds apart.
 - When two kinds are eligible, the same kind never plays twice in a row.

@@ -81,12 +81,16 @@ private:
     }
 
     Cue choose(const Input& in) {
+        // The game only counts "god." as watched within 20 body scales. Treat a
+        // watched flag beyond that range as not watched so the distance cues
+        // still play instead of going silent.
+        const bool watched=in.watched && in.range<=20.0;
         Kind options[4];
         int count=0;
-        if(!in.watched && in.range<14.0) options[count++]=Kind::NearDrag;
-        if(!in.watched && in.range>=10.0 && in.range<=34.0) options[count++]=Kind::DistantSnap;
-        if(!in.watched && in.range>=34.0) options[count++]=Kind::DistantCry;
-        if(in.watched && in.range>=8.0 && in.range<=40.0) options[count++]=Kind::WatchedBreath;
+        if(!watched && in.range<14.0) options[count++]=Kind::NearDrag;
+        if(!watched && in.range>=10.0 && in.range<=34.0) options[count++]=Kind::DistantSnap;
+        if(!watched && in.range>=34.0) options[count++]=Kind::DistantCry;
+        if(watched && in.range>=8.0) options[count++]=Kind::WatchedBreath;
         if(count==0)return {};
         if(count>1) {
             int kept=0;

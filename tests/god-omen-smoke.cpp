@@ -107,6 +107,8 @@ int main() {
         in.range=5.0;
         for(int i=0;i<60*90;++i)assert(!director.tick(1.0/60.0,in));
         in.range=41.0;
+        for(int i=0;i<60*90;++i)director.tick(1.0/60.0,in);
+        in.range=65.0;
         for(int i=0;i<60*90;++i)assert(!director.tick(1.0/60.0,in));
     }
 
@@ -183,7 +185,9 @@ int main() {
                              Edge{34.001,false,omen::Kind::DistantCry,0.33,0.34},
                              Edge{64.0,false,omen::Kind::DistantCry,0.24,0.26},
                              Edge{8.0,true,omen::Kind::WatchedBreath,0.61,0.62},
-                             Edge{40.0,true,omen::Kind::WatchedBreath,0.35,0.36}}) {
+                             Edge{20.0,true,omen::Kind::WatchedBreath,0.51,0.52},
+                             Edge{20.001,true,omen::Kind::DistantSnap,0.40,0.41},
+                             Edge{40.0,true,omen::Kind::DistantCry,0.32,0.34}}) {
             omen::Director director(53);
             omen::Input in;
             in.active=true;
