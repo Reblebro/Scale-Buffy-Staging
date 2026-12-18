@@ -133,6 +133,29 @@ int main() {
         assert(omen::makeClip(kind,7.0,0.7,5).stereo==rightPan.stereo);
     }
 
+    // Cutting an active clip builds a short click-free fade from the current
+    // sample, and finished clips produce no tail.
+    {
+        std::vector<float> stereo(1000*2);
+        for(int i=0;i<1000;i++){stereo[std::size_t(i)*2]=0.4f;stereo[std::size_t(i)*2+1]=-0.3f;}
+        const auto tail=omen::fadeOutTail(stereo,500,2,120);
+        assert(tail.size()==240);
+        for(std::size_t i=0;i<120;i++) {
+            assert(std::isfinite(tail[i*2]) && std::isfinite(tail[i*2+1]));
+            assert(tail[i*2]>=0.0f && tail[i*2]<=0.4f);
+            assert(tail[i*2+1]<=0.0f && tail[i*2+1]>=-0.3f);
+        }
+        assert(tail.front()>0.39f && tail.front()<0.4f);
+        assert(tail[tail.size()-2]==0.0f && tail[tail.size()-1]==0.0f);
+        const auto nearEnd=omen::fadeOutTail(stereo,1980,2,120);
+        assert(nearEnd.size()==20);
+        assert(nearEnd.back()==0.0f);
+        assert(omen::fadeOutTail(stereo,2000,2,120).empty());
+        assert(omen::fadeOutTail(stereo,1999,2,120).empty());
+        assert(omen::fadeOutTail(stereo,0,0,120).empty());
+        assert(omen::fadeOutTail(stereo,0,2,0).empty());
+    }
+
     std::cout<<"PASS: omen clips have distinct kinds, safe levels and clamped pan\n";
     return 0;
 }

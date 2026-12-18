@@ -21,6 +21,24 @@ struct Clip {
     std::vector<float> stereo;
 };
 
+// Build a short linear fade from the next unplayed sample so cutting an omen
+// clip on a quiet transition does not leave a hard step/click. Returns an
+// empty vector when the clip is already finished or has invalid channels.
+inline std::vector<float> fadeOutTail(const std::vector<float>& stereo,std::size_t position,
+    int channels,int frames=120) {
+    if(channels<=0 || frames<=0 || position+std::size_t(channels)>stereo.size())return {};
+    const std::size_t ch=std::size_t(channels);
+    const std::size_t available=(stereo.size()-position)/ch;
+    const std::size_t count=std::min(available,std::size_t(frames));
+    std::vector<float> tail(count*ch);
+    for(std::size_t i=0;i<count;i++) {
+        const float gain=1.0f-float(i+1)/float(count);
+        for(std::size_t c=0;c<ch;c++)
+            tail[i*ch+c]=stereo[position+i*ch+c]*gain;
+    }
+    return tail;
+}
+
 inline Clip makeClip(Kind kind,double pan,double strength,std::uint32_t salt=0) {
     Clip clip;
     if(kind==Kind::None)return clip;

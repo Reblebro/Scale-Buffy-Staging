@@ -1138,6 +1138,10 @@ void queueHorrorClip(int slot,std::vector<float> clip,int channels){
 }
 void stopWitnessOmen(){
     auto& clip=forestMixer.clips[4];
+    if(clip.channels>0) {
+        auto tail=omen::fadeOutTail(clip.data,clip.position,clip.channels,120);
+        if(!tail.empty()){clip={std::move(tail),0,clip.channels};return;}
+    }
     clip.data.clear();clip.position=0;clip.channels=1;
 }
 void forestAudio(bool enabled,double gain,bool night){
