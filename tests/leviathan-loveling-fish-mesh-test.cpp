@@ -298,6 +298,67 @@ int main(){
         check(bestAhead>.8,"bold fish swims ahead of a fast swimmer");
     }
     {
+        // A sudden lunge straight at a fish makes it dash out of the way, and
+        // the dodge fades so the school settles back into its friendly orbit.
+        check(LovelingSchool::startleClosing[1]<LovelingSchool::startleClosing[0]&&
+              LovelingSchool::startleClosing[0]<LovelingSchool::startleClosing[2],
+              "shy fish startles easiest and bold fish last");
+        LovelingSchool school;
+        Vec player{0.,-.85,-6.8};
+        school.reset(player);
+        for(int i=0;i<120;++i)school.step(1./60.,player);
+        // Aim the lunge at the bold fish so the hardest-to-startle fish is hit.
+        Vec aim=school.agents[2].position;
+        aim.y=player.y;
+        const Vec rush=unit(aim-player);
+        double maxStartle=0.,minPlayerDistance=1e9;
+        for(int i=0;i<36;++i){
+            player=player+rush*(2.2/60.);
+            school.step(1./60.,player);
+            for(const auto& a:school.agents){
+                maxStartle=std::max(maxStartle,a.startle);
+                check(a.startle>=0.&&a.startle<=1.0001,"startle stays in zero to one range");
+                check(std::abs(a.roll)<=.341&&std::abs(a.pitch)<=.261,"dodge stays upright and graceful");
+                check(std::abs(LovelingSchool::wrapAngle(a.tailYaw-a.yaw))<.40,"dodge tail wag stays bounded");
+                check(a.position.x>=-3.41&&a.position.x<=3.41&&a.position.z>=-9.46&&a.position.z<=-2.54&&
+                      a.position.y>=-1.16&&a.position.y<=-.54,"dodge stays inside the pool");
+                if(a.startle>.25)
+                    check(a.startleDir.x*a.startleDir.x+a.startleDir.z*a.startleDir.z>.99,
+                          "dodge direction is a clean planar unit vector");
+            }
+            for(const auto& a:school.agents)
+                minPlayerDistance=std::min(minPlayerDistance,length(a.position-player));
+        }
+        check(maxStartle>.5,"a fast head-on lunge startles a fish");
+        check(minPlayerDistance>.62,"startled fish keeps a little space from the swimmer");
+        // Hold still away from the fish: the startle fades and calm returns.
+        player={-2.2,-.85,-8.6};
+        for(int i=0;i<60*5;++i)school.step(1./60.,player);
+        for(const auto& a:school.agents)check(a.startle<.05,"startle fades after the lunge");
+    }
+    {
+        // A still swimmer earns the shy fish's trust over time: it drifts in
+        // for a cautious half-gaze, then backs off when the swimmer moves.
+        LovelingSchool school;
+        const Vec centre{0.,-.85,-6.8};
+        school.reset(centre);
+        for(int i=0;i<60*10;++i)school.step(1./60.,centre);
+        check(school.agents[1].lookBlend<.25,"shy fish holds back in the first ten seconds");
+        for(int i=0;i<60*12;++i)school.step(1./60.,centre);
+        const auto& shy=school.agents[1];
+        check(shy.lookBlend>.35&&shy.lookBlend<=.56,"shy fish warms up to a still swimmer");
+        check(length(shy.position-centre)>1.3,"shy peek keeps a respectful distance");
+        const Vec forward=lovelingRotate(shy.yaw,shy.pitch,shy.roll,{0,0,-1});
+        check(dot(forward,unit(centre-shy.position))>.45,"warmed shy fish looks toward the swimmer");
+        double t=0.;
+        for(int i=0;i<60*4;++i){
+            t+=1./60.;
+            const Vec moving{1.1*std::cos(t*1.4),-.85,-6.8+1.1*std::sin(t*1.4)};
+            school.step(1./60.,moving);
+        }
+        check(school.agents[1].lookBlend<.2,"shy fish backs off when the swimmer moves");
+    }
+    {
         // Bad input is ignored or sanitized without creating invalid poses.
         LovelingSchool school;
         school.reset({std::nan(""),-.85,-6.8});

@@ -65,18 +65,27 @@ The shared `LovelingSchool` steers three fish at the fixed 120 Hz physics step:
 - Each fish has its own small personality. When the swimmer stays calm, the
   friendly fish stop orbiting and hover a friendly distance away, turned so
   their glossy eyes and smile face the swimmer, with a small playful head
-  tilt. The shy fish keeps circling instead. When the swimmer moves fast,
-  the bold fish gets a short playful sprint and swims just ahead of the
+  tilt. The shy fish keeps circling at first, then warms up after about ten
+  quiet seconds to a cautious half-gaze from a respectful distance. Any
+  swimmer movement makes it back off again. When the swimmer moves fast, the
+  bold fish gets a short playful sprint and swims just ahead of the
   swimmer like a guide before drifting back to its orbit slot.
+- A sudden lunge straight at a fish startles it into a short sideways dodge
+  with a faster tail flick. The shy fish flinches first, the friendly fish
+  next, and the bold fish only dodges a real lunge. Each dodge fades within
+  a second or two and has a short cooldown, so the school returns to its
+  orbit.
 - All fish keep personal space from the swimmer and from each other.
 - Soft pool walls and depth guards keep the school inside the water.
 - Heading turns at a bounded rate, and tail wag amplitude and speed follow
-  swimming effort, turn rate and excitement around the real two-segment hinge.
+  swimming effort, turn rate, excitement and startle around the real
+  two-segment hinge.
 
 The steering is deterministic, sanitizes non-finite inputs, and does not touch
 the player physics or the shared water field. Tests cover calm visits with
-face-to-face heading, shy-fish restraint, bounded head tilt, and the bold
-fish leading a fast swimmer inside the pool.
+face-to-face heading, shy-fish restraint and warm-up, bounded head tilt,
+startle dodges that fade, and the bold fish leading a fast swimmer inside the
+pool.
 
 ## Quest integration
 

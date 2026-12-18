@@ -142,6 +142,9 @@ struct LovelingAgent {
     double pitch{},roll{};
     // 0..1: how strongly this fish is hovering and looking at the swimmer.
     double lookBlend{};
+    // Startle dash: a short dodge when the swimmer rushes straight at the fish.
+    double startle{},startleCooldown{};
+    Vec startleDir{};
 };
 struct LovelingSchool {
     static constexpr int Count=3;
@@ -152,6 +155,8 @@ struct LovelingSchool {
     double excitement=0.;
     Vec previousPlayer{};
     bool hasPlayerSample=false;
+    // Seconds of calm swimming. A shy fish slowly warms up to a still swimmer.
+    double calmTime=0.;
 
     // One little personality per fish, so the school reads as three friends
     // instead of three copies. Fish 0 is friendly and comes to look at a calm
@@ -160,6 +165,9 @@ struct LovelingSchool {
     static constexpr double curiosity[Count]={.95,.12,.90};
     static constexpr double visitRadius[Count]={1.10,1.70,1.24};
     static constexpr double leadBias[Count]={.35,0.,1.};
+    // Incoming swimmer speed that startles each fish; the shy fish flinches
+    // first and the bold fish only dodges a real lunge.
+    static constexpr double startleClosing[Count]={1.15,.95,1.65};
 
     static double clampValue(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
     static double wrapAngle(double a){return std::atan2(std::sin(a),std::cos(a));}
@@ -185,10 +193,14 @@ struct LovelingSchool {
             a.pitch=0.;
             a.roll=0.;
             a.lookBlend=0.;
+            a.startle=0.;
+            a.startleCooldown=0.;
+            a.startleDir={};
         }
         elapsed=0.;
         slotPhase=0.;
         excitement=0.;
+        calmTime=0.;
         previousPlayer=p;
         hasPlayerSample=false;
         initialized=true;
@@ -216,6 +228,11 @@ struct LovelingSchool {
         const double playerSpeed=clampValue(length(playerVelocity),0.,4.);
         const double playerHoriz=std::hypot(playerVelocity.x,playerVelocity.z);
         const bool stillSwimmer=playerSpeed<.30&&excitement<.35&&elapsed>.6;
+        if(stillSwimmer)calmTime+=dt;
+        else calmTime=std::max(0.,calmTime-dt*4.);
+        // After a few quiet seconds the shy fish trusts the swimmer enough to
+        // come closer for a cautious look, keeping a soft partial gaze.
+        const double shyTrust=clampValue((calmTime-8.)/6.,0.,1.);
         slotPhase+=dt*.22*(1.+.85*excitement);
         static constexpr double maxSpeed[Count]={.82,.70,.90};
         static constexpr double depths[Count]={-.84,-.70,-.96};
@@ -233,12 +250,16 @@ struct LovelingSchool {
             // A calm swimmer is worth a look: friendly fish stop their orbit
             // and hover close, turned to face the swimmer. Shy fish keep
             // circling and the bold one peeks a little nearer.
+            const Vec fromPlayer{a.position.x-p.x,0.,a.position.z-p.z};
             const double distanceToPlayer=length(p-a.position);
             const bool canVisit=curiosity[i]>.5&&stillSwimmer&&
                 distanceToPlayer<2.9&&distanceToPlayer>.9;
-            const double lookTarget=canVisit?1.:0.;
+            const bool shyPeek=i==1&&stillSwimmer&&shyTrust>.01&&
+                distanceToPlayer<3.2&&distanceToPlayer>.9;
+            const double lookAway=1.-clampValue(a.startle*2.,0.,1.);
+            const double lookTarget=(canVisit?1.:(shyPeek?shyTrust*.55:0.))*lookAway;
             a.lookBlend+=(lookTarget-a.lookBlend)*(1.-std::exp(-dt*2.6));
-            if(canVisit){
+            if(canVisit||shyPeek){
                 Vec bearing{a.position.x-p.x,0.,a.position.z-p.z};
                 double bearingLength=length(bearing);
                 if(bearingLength<.05){
@@ -246,15 +267,36 @@ struct LovelingSchool {
                     bearingLength=1.;
                 }
                 const double radius=visitRadius[i]+.05*std::sin(elapsed*.7+i);
-                target={p.x+bearing.x/bearingLength*radius,
+                const Vec visitTarget{
+                        clampValue(p.x+bearing.x/bearingLength*radius,-3.35,3.35),
                         depths[i]+.05*std::sin(elapsed*1.1+i*1.3),
-                        p.z+bearing.z/bearingLength*radius};
-                target.x=clampValue(target.x,-3.35,3.35);
-                target.z=clampValue(target.z,-9.4,-2.6);
+                        clampValue(p.z+bearing.z/bearingLength*radius,-9.4,-2.6)};
+                const double weight=canVisit?1.:shyTrust*.8;
+                target=target+(visitTarget-target)*weight;
             }
+            // A sudden lunge straight at a fish makes it dash sideways out of
+            // the way. The dodge decays quickly and the fish rejoins its orbit.
+            a.startleCooldown=std::max(0.,a.startleCooldown-dt);
+            const double flat=length(fromPlayer);
+            const double closing=flat>.001?dot(playerVelocity,fromPlayer*(1./flat)):0.;
+            if(a.startleCooldown<=0.&&a.startle<.05&&closing>startleClosing[i]&&
+               distanceToPlayer<2.0){
+                const Vec away=flat>.001?fromPlayer*(1./flat):
+                    Vec{std::cos(a.phase),0.,std::sin(a.phase)};
+                const Vec side{-away.z,0.,away.x};
+                const double sign=(i==1)?-1.:1.;
+                Vec dodge{away.x*.75+side.x*.65*sign,0.,away.z*.75+side.z*.65*sign};
+                const double dodgeLength=length(dodge);
+                a.startleDir=dodgeLength>.001?dodge*(1./dodgeLength):away;
+                a.startle=1.;
+                a.startleCooldown=2.2;
+            }
+            a.startle*=std::exp(-dt*2.8);
+            if(a.startle<.001)a.startle=0.;
+            if(a.startle>0.)target=target+a.startleDir*(1.9*a.startle);
             // An excited bold fish races just ahead of a fast swimmer, like a
             // puppy leading the way, then drifts back to its orbit slot.
-            const double leadWeight=leadBias[i]*clampValue((excitement-.35)/.45,0.,1.);
+            const double leadWeight=leadBias[i]*clampValue((excitement-.35)/.45,0.,1.)*(1.-clampValue(a.startle*2.,0.,1.));
             const bool leading=leadWeight>.001&&playerHoriz>.45;
             if(leading){
                 const Vec dir{playerVelocity.x/playerHoriz,0.,playerVelocity.z/playerHoriz};
@@ -274,12 +316,12 @@ struct LovelingSchool {
             // The bold fish gets a playful sprint so it can actually pull
             // ahead of a fast swimmer instead of trailing behind.
             const double leadBurst=leading?1.+1.55*leadWeight:1.;
-            const double cruise=maxSpeed[i]*(.82+.30*excitement)*leadBurst;
+            const double startleBoost=1.+1.35*a.startle;
+            const double cruise=maxSpeed[i]*(.82+.30*excitement)*leadBurst*startleBoost;
             if(dist>.001)desired=desired*(std::min(cruise,dist*1.25)/dist);
             else desired={};
             // Personal space from the swimmer: do not crowd or bump the player.
-            const Vec fromPlayer=a.position-p;
-            const double playerDistance=length(fromPlayer);
+            const double playerDistance=length(a.position-p);
             if(playerDistance<1.05&&playerDistance>.001)
                 desired+=fromPlayer*(.9/playerDistance);
             // Separation keeps the three Lovelings from stacking on one spot.
@@ -299,10 +341,10 @@ struct LovelingSchool {
             if(a.position.y>-1.14)desired.y+=(-1.14-a.position.y)*1.5;
             const double desiredLength=length(desired);
             if(desiredLength>cruise)desired=desired*(cruise/desiredLength);
-            const double response=1.-std::exp(-dt*(2.8+2.2*excitement));
+            const double response=1.-std::exp(-dt*(2.8+2.2*excitement+4.5*a.startle));
             a.velocity+=(desired-a.velocity)*response;
             const double speed=length(a.velocity);
-            const double velocityLimit=(maxSpeed[i]+.25)*leadBurst;
+            const double velocityLimit=(maxSpeed[i]+.25)*leadBurst*startleBoost;
             if(speed>velocityLimit)a.velocity=a.velocity*(velocityLimit/speed);
             a.position+=a.velocity*dt;
             a.position.x=clampValue(a.position.x,-3.40,3.40);
@@ -344,8 +386,8 @@ struct LovelingSchool {
             a.wagTime+=dt;
             const double vigour=clampValue(length(a.velocity)/.85,0.,1.);
             const double effort=clampValue(turnRate/2.2,0.,1.);
-            const double amplitude=.09+.15*vigour+.05*effort+.035*excitement;
-            const double frequency=2.4+3.8*vigour+1.6*effort+1.4*excitement;
+            const double amplitude=.09+.15*vigour+.05*effort+.035*excitement+.04*a.startle;
+            const double frequency=2.4+3.8*vigour+1.6*effort+1.4*excitement+3.2*a.startle;
             a.tailYaw=wrapAngle(a.yaw+amplitude*std::sin(a.wagTime*frequency+a.phase));
         }
         elapsed+=dt;
