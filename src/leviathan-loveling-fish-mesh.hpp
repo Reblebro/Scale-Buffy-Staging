@@ -122,6 +122,127 @@ inline LovelingSwimPose lovelingSwimPose(double time,double phase,const Vec& cen
     return {torso,tail,yaw,tailYaw};
 }
 
+// Player-aware Loveling school. Three small agents steer toward friendly
+// orbiting slots near the swimmer, keep personal space from each other and
+// from the player, and stay inside the pool. The motion is deterministic and
+// runs at the fixed physics step, so Quest frames only render the state.
+struct LovelingAgent {
+    Vec position{},velocity{};
+    double yaw{},tailYaw{},phase{},wagTime{},previousYaw{};
+};
+struct LovelingSchool {
+    static constexpr int Count=3;
+    std::array<LovelingAgent,Count> agents{};
+    bool initialized=false;
+    double elapsed=0.;
+
+    static double clampValue(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
+    static double wrapAngle(double a){return std::atan2(std::sin(a),std::cos(a));}
+
+    void reset(const Vec& player){
+        const Vec p=std::isfinite(player.x)&&std::isfinite(player.y)&&std::isfinite(player.z)?
+            player:Vec{0.,-.85,-6.8};
+        static constexpr double angles[Count]={0.35,2.45,4.55};
+        static constexpr double radii[Count]={1.85,2.30,1.60};
+        static constexpr double depths[Count]={-.86,-.74,-.98};
+        static constexpr double phases[Count]={0.,2.1,4.2};
+        for(int i=0;i<Count;++i){
+            auto& a=agents[i];
+            const double angle=angles[i];
+            a=LovelingAgent{};
+            a.position={clampValue(p.x+std::cos(angle)*radii[i],-3.35,3.35),
+                        depths[i],
+                        clampValue(p.z+std::sin(angle)*radii[i],-9.4,-2.6)};
+            a.yaw=0.;
+            a.tailYaw=0.;
+            a.phase=phases[i];
+            a.previousYaw=0.;
+        }
+        elapsed=0.;
+        initialized=true;
+    }
+
+    void step(double dt,const Vec& player){
+        if(!std::isfinite(dt)||dt<=0.)return;
+        dt=std::min(dt,.05);
+        const Vec p=std::isfinite(player.x)&&std::isfinite(player.y)&&std::isfinite(player.z)?
+            player:Vec{0.,-.85,-6.8};
+        if(!initialized)reset(p);
+        static constexpr double maxSpeed[Count]={.82,.70,.90};
+        static constexpr double depths[Count]={-.84,-.70,-.96};
+        static constexpr double baseAngles[Count]={0.35,2.45,4.55};
+        static constexpr double radii[Count]={1.85,2.30,1.60};
+        for(int i=0;i<Count;++i){
+            auto& a=agents[i];
+            const double slotAngle=baseAngles[i]+elapsed*.22+i*.14;
+            const double targetRadius=radii[i]+.12*std::sin(elapsed*.55+i*1.7);
+            Vec target{p.x+std::cos(slotAngle)*targetRadius,
+                depths[i]+.055*std::sin(elapsed*.9+i*1.3),
+                p.z+std::sin(slotAngle)*targetRadius};
+            target.x=clampValue(target.x,-3.35,3.35);
+            target.z=clampValue(target.z,-9.4,-2.6);
+            Vec desired=target-a.position;
+            const double dist=length(desired);
+            if(dist>.001)desired=desired*(std::min(maxSpeed[i],dist*1.25)/dist);
+            else desired={};
+            // Personal space from the swimmer: do not crowd or bump the player.
+            const Vec fromPlayer=a.position-p;
+            const double playerDistance=length(fromPlayer);
+            if(playerDistance<1.05&&playerDistance>.001)
+                desired+=fromPlayer*(.9/playerDistance);
+            // Separation keeps the three Lovelings from stacking on one spot.
+            Vec separation{};
+            for(int j=0;j<Count;++j)if(j!=i){
+                const Vec d=a.position-agents[j].position;
+                const double dd=length(d);
+                if(dd<.95&&dd>.001)separation+=d*(1.0/dd)*((.95-dd)/.95);
+            }
+            desired+=separation*1.5;
+            // Soft pool walls and depth guard.
+            if(a.position.x<-3.25)desired.x+=(-3.25-a.position.x)*2.2;
+            if(a.position.x>3.25)desired.x+=(3.25-a.position.x)*2.2;
+            if(a.position.z<-9.25)desired.z+=(-9.25-a.position.z)*2.2;
+            if(a.position.z>-2.75)desired.z+=(-2.75-a.position.z)*2.2;
+            if(a.position.y<-.56)desired.y+=(-.56-a.position.y)*1.5;
+            if(a.position.y>-1.14)desired.y+=(-1.14-a.position.y)*1.5;
+            const double desiredLength=length(desired);
+            if(desiredLength>maxSpeed[i])desired=desired*(maxSpeed[i]/desiredLength);
+            const double response=1.-std::exp(-dt*2.8);
+            a.velocity+=(desired-a.velocity)*response;
+            const double speed=length(a.velocity);
+            const double velocityLimit=maxSpeed[i]+.25;
+            if(speed>velocityLimit)a.velocity=a.velocity*(velocityLimit/speed);
+            a.position+=a.velocity*dt;
+            a.position.x=clampValue(a.position.x,-3.40,3.40);
+            a.position.z=clampValue(a.position.z,-9.45,-2.55);
+            a.position.y=clampValue(a.position.y,-1.15,-.55);
+            const Vec heading=length(a.velocity)>.08?a.velocity:target-a.position;
+            double desiredYaw=a.previousYaw;
+            if(length(heading)>.001)desiredYaw=std::atan2(-heading.x,-heading.z);
+            const double turn=std::clamp(wrapAngle(desiredYaw-a.yaw),-2.4*dt,2.4*dt);
+            a.previousYaw=a.yaw;
+            a.yaw=wrapAngle(a.yaw+turn);
+            a.wagTime+=dt;
+            const double turnRate=std::abs(turn)/dt;
+            const double vigour=clampValue(length(a.velocity)/.85,0.,1.);
+            const double effort=clampValue(turnRate/2.2,0.,1.);
+            const double amplitude=.09+.15*vigour+.05*effort;
+            const double frequency=2.4+3.8*vigour+1.6*effort;
+            a.tailYaw=wrapAngle(a.yaw+amplitude*std::sin(a.wagTime*frequency+a.phase));
+        }
+        elapsed+=dt;
+    }
+
+    LovelingSwimPose pose(int i,double speciesLength=ReefFish.length) const{
+        const auto& a=agents[std::clamp(i,0,Count-1)];
+        const double trunkLength=speciesLength*(1-DynamicTail::TailLengthFraction);
+        const double tailHalf=speciesLength*DynamicTail::TailLengthFraction*.5;
+        const Vec hinge=a.position+lovelingRotateY(a.yaw,{0,0,trunkLength*.5});
+        const Vec tail=hinge+lovelingRotateY(a.tailYaw,{0,0,tailHalf});
+        return {a.position,tail,a.yaw,a.tailYaw};
+    }
+};
+
 inline ReefFishMesh lovelingFishMesh(const Species& species=ReefFish){
     using namespace fishdetail;
     using namespace lovelingdetail;

@@ -215,31 +215,26 @@ struct Lab {
                 glBindVertexArray(reefFishParts[i].vao);
                 glDrawElements(GL_TRIANGLES,reefFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
             }
-            // Friendly Loveling school: three slow bobbing fish with a hinged tail wag.
-            const double friendlyTime=double(swim.clock.ticks())/120.0;
-            struct FriendlySpec {Vec center;double rx,rz,bob,speed,phase;};
-            const std::array<FriendlySpec,3> friendlySchool{{
-                {{1.8,-.82,-6.8},.45,.45,.10,.35,0.0},
-                {{1.1,-.70,-7.5},.32,.28,.08,.42,2.1},
-                {{-1.5,-.88,-5.4},.55,.38,.11,.30,4.2},
-            }};
-            const auto friendlyQuat=[](double yaw){
-                return scalevr::Quaternion{0,std::sin(yaw*.5),0,std::cos(yaw*.5)};
-            };
-            for(const auto& spec:friendlySchool){
-                const auto pose=leviathan::lovelingSwimPose(friendlyTime,spec.phase,spec.center,
-                    spec.rx,spec.rz,spec.bob,spec.speed);
-                const std::array<scalevr::Pose,2> friendlyPoses{{
-                    {pool.world(pose.torso),friendlyQuat(pose.yaw)},
-                    {pool.world(pose.tail),friendlyQuat(pose.tailYaw)},
-                }};
-                for(size_t i=0;i<friendlyPoses.size();++i){
-                    const auto model=scalevr::model(friendlyPoses[i]);
-                    const auto transform=scalevr::multiply(m,model);
-                    glUniformMatrix4fv(fishMvp,1,GL_FALSE,transform.data());
-                    glUniformMatrix4fv(fishModel,1,GL_FALSE,model.data());
-                    glBindVertexArray(friendlyFishParts[i].vao);
-                    glDrawElements(GL_TRIANGLES,friendlyFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
+            // Friendly Loveling school: player-aware steering with spacing,
+            // pool bounds and a tail wag that follows effort and turns.
+            if(swim.lovelingSchool.initialized){
+                const auto friendlyQuat=[](double yaw){
+                    return scalevr::Quaternion{0,std::sin(yaw*.5),0,std::cos(yaw*.5)};
+                };
+                for(int fish=0;fish<leviathan::LovelingSchool::Count;++fish){
+                    const auto pose=swim.lovelingSchool.pose(fish);
+                    const std::array<scalevr::Pose,2> friendlyPoses{{
+                        {pool.world(pose.torso),friendlyQuat(pose.yaw)},
+                        {pool.world(pose.tail),friendlyQuat(pose.tailYaw)},
+                    }};
+                    for(size_t i=0;i<friendlyPoses.size();++i){
+                        const auto model=scalevr::model(friendlyPoses[i]);
+                        const auto transform=scalevr::multiply(m,model);
+                        glUniformMatrix4fv(fishMvp,1,GL_FALSE,transform.data());
+                        glUniformMatrix4fv(fishModel,1,GL_FALSE,model.data());
+                        glBindVertexArray(friendlyFishParts[i].vao);
+                        glDrawElements(GL_TRIANGLES,friendlyFishParts[i].count,GL_UNSIGNED_SHORT,nullptr);
+                    }
                 }
             }
             glUseProgram(program);

@@ -51,22 +51,35 @@ deterministic repeat generation and generation time under one 120 Hz frame.
 The Quest workflow compiles this test with strict warnings (`-Isrc`) and
 ASan/UBSan. The offscreen helper used for visual review is not committed.
 
+## Smart school movement
+
+The shared `LovelingSchool` steers three fish at the fixed 120 Hz physics step:
+
+- Each fish seeks a slowly moving friendly orbit slot around the swimmer.
+- If the swimmer moves away, the school closes the gap and gathers again.
+- All fish keep personal space from the swimmer and from each other.
+- Soft pool walls and depth guards keep the school inside the water.
+- Heading turns at a bounded rate, and tail wag amplitude and speed follow
+  swimming effort and turn rate around the real two-segment hinge.
+
+The steering is deterministic, sanitizes non-finite inputs, and does not touch
+the player physics or the shared water field.
+
 ## Quest integration
 
 `quest2/app/src/main/cpp/quest.cpp` uploads both Loveling parts with the same
 packed fish vertex format and draws them through the same fish shader after the
-realistic reef fish. A small school of three Lovelings follows slow bobbing
-loops near the player, using `OceanClock` ticks for smooth motion independent
-of frame rate. Each fish gets a gentle tail wag around the real two-segment
-hinge from the shared `lovelingSwimPose` helper. The packed mesh stays static;
-the frame path adds six model matrices and six indexed draws for the school.
+realistic reef fish. `TrackedSwimmer` advances the school on each accepted
+120 Hz tick using the swimmer's local position. The frame path only renders the
+school state and adds six model matrices and six indexed draws. The packed mesh
+stays static.
 
 The APK build check looks for the `VR_FISH mesh=loveling` diagnostic.
 
 ## Current status
 
-- Render mesh, geometry test, CI step and Quest render hook are in place on
-  staging.
+- Render mesh, smart school steering, geometry tests, CI step and Quest render
+  hook are in place on staging.
 - Visual shape was checked with a local flat-shaded offscreen preview from the
   front, side and three-quarter angles.
 - The Quest APK and headset rendering were not built or tested here. Real

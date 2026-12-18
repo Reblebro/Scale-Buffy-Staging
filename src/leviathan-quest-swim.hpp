@@ -9,6 +9,7 @@
 #include "leviathan-palm-wet-admission.hpp"
 #include "leviathan-clock.hpp"
 #include "leviathan-dynamic-autonomy-stage.hpp"
+#include "leviathan-loveling-fish-mesh.hpp"
 
 namespace leviathan {
 // One bounded sandbox water volume, independent of saves and arena mode.
@@ -257,6 +258,7 @@ struct TrackedSwimmer {
     scalevr::WetFootprint sharedFootprint{};
     Vec sharedWorldOffset{};
     std::optional<DynamicTail> autonomousAnimal;
+    LovelingSchool lovelingSchool{};
     behavior::Memory autonomyMemory{96.};
     Vec autonomyGoal{0.,-1.,-7.5},autonomySpawn{};
     bool autonomyEnabled{};
@@ -324,6 +326,7 @@ struct TrackedSwimmer {
         autonomousAnimal=std::move(creature);autonomyEnabled=enableAutonomy;
         autonomyMemory=behavior::Memory{96.};autonomyGoal=enableAutonomy?selectedGoal:Vec{};
         autonomySpawn=autonomousAnimal?autonomousAnimal->center():Vec{};
+        lovelingSchool=LovelingSchool{};
         autonomyTicks=autonomyRejected=autonomyDeferredTurns=autonomyRouteQueries=autonomyRouteCells=0;
         autonomyReservedWork=autonomyRefundedWork=autonomyActualWork=0.;
         autonomyMotorWork=autonomyThrustWork=0.;
@@ -451,6 +454,7 @@ struct TrackedSwimmer {
                 autonomyMotorWork+=fishReport.motorWork;autonomyThrustWork+=fishReport.thrustWork;
                 autonomyRouteQueries+=routeQueries;autonomyRouteCells+=routeCells;
             }
+            if(autonomyEnabled)lovelingSchool.step(Step,trial.rigid.body.position);
             ticks=static_cast<unsigned>(clock.ticks()+1);++terrainTicks;++sharedDomainTicks;
             fit(hands);return true;
         }
@@ -460,6 +464,7 @@ struct TrackedSwimmer {
         double nextWork{},nextWet{};
         if(!trackedPhysicalTick(trial,field,area,hands,sweep,nextWork,nextWet,terrain))return false;
         swimmer=trial;water=field;work=nextWork;wetFraction=nextWet;
+        if(autonomyEnabled)lovelingSchool.step(Step,trial.rigid.body.position);
         ticks=static_cast<unsigned>(clock.ticks()+1);
         if(terrain)++terrainTicks;
         if(ticks%4==0)water.diffuse(.035);

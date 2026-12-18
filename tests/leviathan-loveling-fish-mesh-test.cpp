@@ -159,6 +159,74 @@ int main(){
         }
     }
 
+    // Player-aware Loveling school: steering stays finite, inside the pool,
+    // separated, and the tail pivot stays on the shared hinge while wagging.
+    {
+        LovelingSchool school;
+        const Vec home{0.,-.85,-6.8};
+        school.reset(home);
+        check(school.initialized,"school initializes");
+        double minPair=1e9,maxSpeed=0.,maxWag=0.;
+        for(int step=0;step<60*25;++step){
+            const double t=step/60.;
+            const Vec player{1.4*std::cos(t*.35),-.85,-6.8+1.4*std::sin(t*.35)};
+            school.step(1./60.,player);
+            for(int i=0;i<LovelingSchool::Count;++i){
+                const auto& a=school.agents[i];
+                check(std::isfinite(a.position.x)&&std::isfinite(a.position.y)&&std::isfinite(a.position.z),
+                      "finite school agent position");
+                check(a.position.x>=-3.41&&a.position.x<=3.41&&a.position.z>=-9.46&&a.position.z<=-2.54,
+                      "school stays inside the pool footprint");
+                check(a.position.y>=-1.16&&a.position.y<=-.54,"school stays below the surface and above the bed guard");
+                maxSpeed=std::max(maxSpeed,length(a.velocity));
+                maxWag=std::max(maxWag,std::abs(LovelingSchool::wrapAngle(a.tailYaw-a.yaw)));
+                const auto pose=school.pose(i);
+                const double trunkHalf=ReefFish.length*(1-DynamicTail::TailLengthFraction)*.5;
+                const double tailHalf=ReefFish.length*DynamicTail::TailLengthFraction*.5;
+                const Vec h1=pose.torso+lovelingRotateY(pose.yaw,{0,0,trunkHalf});
+                const Vec h2=pose.tail+lovelingRotateY(pose.tailYaw,{0,0,-tailHalf});
+                check(length(h1-h2)<1e-9,"school tail hinges with torso");
+                for(int j=i+1;j<LovelingSchool::Count;++j)
+                    minPair=std::min(minPair,length(school.agents[i].position-school.agents[j].position));
+            }
+        }
+        check(maxSpeed<1.20,"school speed stays bounded");
+        check(maxWag<.40,"school tail wag stays gentle");
+        check(minPair>.32,"school keeps spacing between fish");
+    }
+    {
+        // Moving player: fish should close the gap and gather around the new spot.
+        LovelingSchool school;
+        const Vec oldSpot{-1.5,-.85,-7.0};
+        school.reset(oldSpot);
+        const Vec newSpot{2.0,-.85,-4.5};
+        auto averageDistance=[&](){
+            double sum=0.;
+            for(const auto& a:school.agents)sum+=length(a.position-newSpot);
+            return sum/LovelingSchool::Count;
+        };
+        const double before=averageDistance();
+        for(int i=0;i<60*10;++i)school.step(1./60.,newSpot);
+        const double after=averageDistance();
+        check(before>3.5,"school starts away from new player spot");
+        check(after<before-1.5,"school follows the moving player");
+        for(const auto& a:school.agents)
+            check(std::isfinite(a.position.x)&&std::isfinite(a.position.z),"school stays finite after chase");
+    }
+    {
+        // Bad input is ignored or sanitized without creating invalid poses.
+        LovelingSchool school;
+        school.reset({std::nan(""),-.85,-6.8});
+        school.step(0., {0,-.85,-6.8});
+        school.step(std::nan(""), {0,-.85,-6.8});
+        school.step(1./60., {std::nan(""),0,0});
+        for(int i=0;i<LovelingSchool::Count;++i){
+            const auto p=school.pose(i);
+            check(std::isfinite(p.torso.x)&&std::isfinite(p.torso.y)&&std::isfinite(p.torso.z)&&
+                  std::isfinite(p.tail.x)&&std::isfinite(p.tail.z),"school sanitizes non-finite input");
+        }
+    }
+
     // Deterministic generation stays well below one 120 Hz frame.
     constexpr int builds=200;
     const auto start=std::chrono::steady_clock::now();
