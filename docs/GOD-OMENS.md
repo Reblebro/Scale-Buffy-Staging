@@ -41,3 +41,12 @@ g++ -std=c++20 -O2 -Isrc tools/omen-audio-preview.cpp -o /tmp/omen-audio-preview
 ```
 
 It writes `01-near-drag.wav`, `02-distant-snap.wav`, `03-watched-breath.wav` and `04-distant-cry.wav` at typical in-game strength and pan values. These are the raw clips, before mixer ambience and master gain. The game still plays the same generator through the shared mixer.
+
+## Human playtest checklist
+
+- Listen to the four WAV files from the preview tool. `NearDrag` should feel like a wet, close drag, `DistantSnap` a short dry crack, `WatchedBreath` a soft held breath and `DistantCry` a distant falling wail.
+- In game, watch for a stalk while `"god."` is hidden and listen for a drag when close, a snap at middle range or a cry far away.
+- Look straight at `"god."` within range and listen for the softer held breath.
+- Open the pause menu or inventory, let the creature feed or hide, and confirm an omen clip cuts off instead of playing under the menu or quiet mode.
+- Confirm the short stare cue still plays after 0.4 seconds of sight, even when an omen is also active.
+- To tune loudness or shape, adjust coefficients in `src/god-omen-audio.hpp` and strength ranges in `src/god-omen.hpp`, then run `python3 -B -m unittest tests.test_god_omen` and update `tests/god-omen-audio.cpp` levels if the expected RMS changes.
