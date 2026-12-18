@@ -111,7 +111,10 @@ class GodOmenTests(unittest.TestCase):
         self.assertIn("if(!wantsCapture() || !combatEnabled || witnessHealth<=0){\n        witnessOmens.tick(dt,omen::Input{});\n        if(witnessOmens.justStopped())stopWitnessOmen();", game)
         # Entering pause cuts an omen clip that would otherwise play under the menu.
         self.assertIn("if(paused){\n            witnessOmens.tick(1.0,omen::Input{});\n            stopWitnessOmen();", keys)
-        self.assertIn("if(world.seed)witnessOmens.reset((*world.seed)^0x6f6d656e73ULL);", keys)
+        # World start/load always resets the director, seeded or not, and cuts
+        # any omen clip still playing from the previous world.
+        self.assertIn("witnessOmens.reset(world.seed?((*world.seed)^0x6f6d656e73ULL):0ULL);", keys)
+        self.assertIn("witnessOmens.reset(world.seed?((*world.seed)^0x6f6d656e73ULL):0ULL);\n    stopWitnessOmen();", keys)
 
 
 if __name__ == "__main__":
