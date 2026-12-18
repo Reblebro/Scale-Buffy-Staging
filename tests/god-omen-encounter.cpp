@@ -91,25 +91,25 @@ int main() {
     //    instead of restarting from zero.
     e.range=70.0;
     const double outStart=e.t;
-    const std::size_t whileOut=e.omenCues;
+    const int whileOut=e.omenCues;
     e.run(15.0);
-    assert(e.omenCues==int(whileOut));
+    assert(e.omenCues==whileOut);
     assert(e.stopEvents==0); // out of earshot is still an active stalk, not a quiet state
     e.range=20.0;
     e.run(12.0);
-    assert(e.omenCues>=int(whileOut)+1);
+    assert(e.omenCues>=whileOut+1);
     // The retained countdown already expired while out, so the first cue
     // comes on re-entry instead of waiting a fresh 3.5-7 s.
-    const double firstAfterOut=e.omenTimes[whileOut];
+    const double firstAfterOut=e.omenTimes[static_cast<std::size_t>(whileOut)];
     assert(firstAfterOut-outStart<=15.0+0.1);
 
     // 4. Changing range every tick must not restart the timer every tick.
-    const std::size_t beforeOsc=e.omenCues;
+    const int beforeOsc=e.omenCues;
     for(int i=0;i<60*20;++i) {
         e.range=(i%2)?20.0:21.0;
         e.step(1.0/60.0);
     }
-    assert(e.omenCues>int(beforeOsc));
+    assert(e.omenCues>beforeOsc);
     assert(e.pileUps==0);
 
     // 5. Conceal or feed while an omen clip is playing: stop it at once and
