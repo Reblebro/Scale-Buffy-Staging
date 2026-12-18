@@ -145,6 +145,14 @@ struct LovelingAgent {
     // Startle dash: a short dodge when the swimmer rushes straight at the fish.
     double startle{},startleCooldown{};
     Vec startleDir{};
+    // Happiness: grows near the swimmer and during play. A happy fish does an
+    // occasional full barrel roll (a happy flip) when it is safe to do so.
+    double joy{},flip{},flipPhase{},flipCooldown{};
+    bool flipActive{};
+    // A brief greeting when two friends pass close: turn to the friend and
+    // wag a little harder before rejoining the school.
+    double greet{},greetCooldown{};
+    int greetPartner{-1};
 };
 struct LovelingSchool {
     static constexpr int Count=3;
@@ -196,6 +204,8 @@ struct LovelingSchool {
             a.startle=0.;
             a.startleCooldown=0.;
             a.startleDir={};
+            a.joy=0.;a.flip=0.;a.flipPhase=0.;a.flipCooldown=0.;a.flipActive=false;
+            a.greet=0.;a.greetCooldown=0.;a.greetPartner=-1;
         }
         elapsed=0.;
         slotPhase=0.;
@@ -290,10 +300,45 @@ struct LovelingSchool {
                 a.startleDir=dodgeLength>.001?dodge*(1./dodgeLength):away;
                 a.startle=1.;
                 a.startleCooldown=2.2;
+                // A scare aborts a happy flip or greeting.
+                a.flipActive=false;a.flip=0.;a.flipPhase=0.;a.greet=0.;
             }
             a.startle*=std::exp(-dt*2.8);
             if(a.startle<.001)a.startle=0.;
             if(a.startle>0.)target=target+a.startleDir*(1.9*a.startle);
+            // Happiness rises near the swimmer and while greeting. A calm visit
+            // or playful swim makes it high enough for a happy barrel roll.
+            const double nearBonus=1.-clampValue((distanceToPlayer-1.0)/1.3,0.,1.);
+            const double joyTarget=clampValue(nearBonus*(.35+.5*excitement)+.45*a.lookBlend,0.,1.)*lookAway;
+            const double joyRate=joyTarget>a.joy?1.6:.45;
+            a.joy+=(joyTarget-a.joy)*(1.-std::exp(-dt*joyRate));
+            a.joy=clampValue(a.joy,0.,1.);
+            a.flipCooldown=std::max(0.,a.flipCooldown-dt);
+            if(a.flipActive){
+                a.flipPhase+=dt/.72;
+                if(a.flipPhase>=1.){a.flipActive=false;a.flip=0.;a.flipPhase=0.;}
+                else{
+                    a.flip=2*Pi*a.flipPhase;
+                    // A tiny happy hop up while turning over.
+                    target.y+=.07*std::sin(Pi*a.flipPhase);
+                }
+            }else if(a.joy>.72&&a.flipCooldown<=0.&&a.startle<.05&&distanceToPlayer<2.4){
+                a.flipActive=true;a.flipPhase=0.;a.flip=0.;
+                a.flipCooldown=3.4+.6*i+.6*(1.-curiosity[i]);
+            }
+            // Passing friends say hello: the nearer fish turns to its friend
+            // for a moment, then both drift back into their own orbits.
+            a.greetCooldown=std::max(0.,a.greetCooldown-dt);
+            if(a.greetCooldown<=0.&&a.greet<.1&&a.startle<.05){
+                for(int j=0;j<Count;++j)if(j!=i){
+                    if(agents[j].startle<.05&&length(a.position-agents[j].position)<1.20){
+                        a.greet=1.;a.greetCooldown=4.5;a.greetPartner=j;
+                        break;
+                    }
+                }
+            }
+            a.greet*=std::exp(-dt*1.15);
+            if(a.greet<.001)a.greet=0.;
             // An excited bold fish races just ahead of a fast swimmer, like a
             // puppy leading the way, then drifts back to its orbit slot.
             const double leadWeight=leadBias[i]*clampValue((excitement-.35)/.45,0.,1.)*(1.-clampValue(a.startle*2.,0.,1.));
@@ -361,6 +406,17 @@ struct LovelingSchool {
                 const double faceYaw=std::atan2(-toPlayer.x,-toPlayer.z);
                 desiredYaw=wrapAngle(desiredYaw+wrapAngle(faceYaw-desiredYaw)*a.lookBlend);
             }
+            // A greeting fish turns toward its passing friend unless it is busy
+            // looking at the swimmer.
+            if(a.greet>.001&&a.greetPartner>=0&&a.greetPartner<Count){
+                const Vec toFriend=agents[a.greetPartner].position-a.position;
+                const double friendFlat=std::hypot(toFriend.x,toFriend.z);
+                if(friendFlat>.05&&friendFlat<1.8){
+                    const double friendYaw=std::atan2(-toFriend.x,-toFriend.z);
+                    const double friendWeight=a.greet*lookAway*(1.-.55*a.lookBlend);
+                    desiredYaw=wrapAngle(desiredYaw+wrapAngle(friendYaw-desiredYaw)*friendWeight);
+                }
+            }
             const double turnLimit=(2.4+1.2*excitement)*dt;
             const double turn=std::clamp(wrapAngle(desiredYaw-a.yaw),-turnLimit,turnLimit);
             a.previousYaw=a.yaw;
@@ -372,6 +428,8 @@ struct LovelingSchool {
             double rollTarget=-signedTurnRate*.16;
             // A small playful head tilt while looking at the swimmer.
             rollTarget+=a.lookBlend*.09*std::sin(elapsed*.8+a.phase*1.9);
+            // A friendly nod while saying hello to another Loveling.
+            rollTarget+=a.greet*.10*std::sin(elapsed*3.1+i);
             rollTarget=clampValue(rollTarget,-.34,.34);
             const double horizontal=std::hypot(a.velocity.x,a.velocity.z);
             double pitchTarget=clampValue(std::atan2(a.velocity.y,horizontal+.25)*.8,-.26,.26);
@@ -386,8 +444,8 @@ struct LovelingSchool {
             a.wagTime+=dt;
             const double vigour=clampValue(length(a.velocity)/.85,0.,1.);
             const double effort=clampValue(turnRate/2.2,0.,1.);
-            const double amplitude=.09+.15*vigour+.05*effort+.035*excitement+.04*a.startle;
-            const double frequency=2.4+3.8*vigour+1.6*effort+1.4*excitement+3.2*a.startle;
+            const double amplitude=.09+.15*vigour+.05*effort+.035*excitement+.04*a.startle+.03*a.greet;
+            const double frequency=2.4+3.8*vigour+1.6*effort+1.4*excitement+3.2*a.startle+1.6*a.greet;
             a.tailYaw=wrapAngle(a.yaw+amplitude*std::sin(a.wagTime*frequency+a.phase));
         }
         elapsed+=dt;
@@ -397,9 +455,11 @@ struct LovelingSchool {
         const auto& a=agents[std::clamp(i,0,Count-1)];
         const double trunkLength=speciesLength*(1-DynamicTail::TailLengthFraction);
         const double tailHalf=speciesLength*DynamicTail::TailLengthFraction*.5;
-        const Vec hinge=a.position+lovelingRotate(a.yaw,a.pitch,a.roll,{0,0,trunkLength*.5});
-        const Vec tail=hinge+lovelingRotate(a.tailYaw,a.pitch,a.roll,{0,0,tailHalf});
-        return {a.position,tail,a.yaw,a.tailYaw,a.pitch,a.roll};
+        // The happy flip adds a full roll on top of the small banked lean.
+        const double rolled=wrapAngle(a.roll+(a.flipActive?a.flip:0.));
+        const Vec hinge=a.position+lovelingRotate(a.yaw,a.pitch,rolled,{0,0,trunkLength*.5});
+        const Vec tail=hinge+lovelingRotate(a.tailYaw,a.pitch,rolled,{0,0,tailHalf});
+        return {a.position,tail,a.yaw,a.tailYaw,a.pitch,rolled};
     }
 };
 

@@ -359,6 +359,73 @@ int main(){
         check(school.agents[1].lookBlend<.2,"shy fish backs off when the swimmer moves");
     }
     {
+        // A calm swimmer makes the friendly fish happy enough to do a happy
+        // barrel roll, and the roll finishes cleanly inside the pool.
+        LovelingSchool school;
+        const Vec centre{0.,-.85,-6.8};
+        school.reset(centre);
+        double maxJoy=0.;
+        int flipFrames=0;
+        for(int step=0;step<60*14;++step){
+            school.step(1./60.,centre);
+            for(int i=0;i<LovelingSchool::Count;++i){
+                const auto& a=school.agents[i];
+                check(a.joy>=0.&&a.joy<=1.0001,"joy stays in zero to one range");
+                check(std::abs(a.roll)<=.341&&std::abs(a.pitch)<=.261,"flip keeps the banked lean bounded");
+                maxJoy=std::max(maxJoy,a.joy);
+                if(!a.flipActive)continue;
+                ++flipFrames;
+                check(a.flip>=0.&&a.flip<=2*3.14159265358979323846+1e-6,"happy flip is one full turn");
+                check(a.position.x>=-3.41&&a.position.x<=3.41&&a.position.z>=-9.46&&a.position.z<=-2.54&&
+                      a.position.y>=-1.16&&a.position.y<=-.54,"flipping fish stays inside the pool");
+                const auto pose=school.pose(i);
+                check(std::abs(std::sin(pose.roll-(a.roll+a.flip)))<1e-9,"pose roll includes the happy flip");
+                const double trunkHalf=ReefFish.length*(1-DynamicTail::TailLengthFraction)*.5;
+                const double tailHalf=ReefFish.length*DynamicTail::TailLengthFraction*.5;
+                const Vec h1=pose.torso+lovelingRotate(pose.yaw,pose.pitch,pose.roll,{0,0,trunkHalf});
+                const Vec h2=pose.tail+lovelingRotate(pose.tailYaw,pose.pitch,pose.roll,{0,0,-tailHalf});
+                check(length(h1-h2)<1e-9,"flipping tail still hinges with the torso");
+            }
+        }
+        check(maxJoy>.6,"a friendly visit makes the fish happy");
+        check(flipFrames>10,"a happy fish does a barrel roll");
+        bool sawRest=false;
+        for(int step=0;step<600&&!sawRest;++step){
+            school.step(1./60.,centre);
+            sawRest=true;
+            for(const auto& a:school.agents)if(a.flipActive)sawRest=false;
+        }
+        check(sawRest,"the happy flip finishes and the fish swims on");
+    }
+    {
+        // Friends passing close say hello: bounded greeting, a valid partner
+        // and room kept between them.
+        LovelingSchool school;
+        const Vec centre{0.,-.85,-6.8};
+        school.reset(centre);
+        double maxGreet=0.;
+        bool sawGreeting=false;
+        for(int step=0;step<60*30;++step){
+            school.step(1./60.,centre);
+            for(int i=0;i<LovelingSchool::Count;++i){
+                const auto& a=school.agents[i];
+                check(a.greet>=0.&&a.greet<=1.0001,"greeting stays in zero to one range");
+                check(a.greetPartner>=-1&&a.greetPartner<LovelingSchool::Count,"greeting partner is a real fish");
+                if(a.greet>.5){
+                    sawGreeting=true;
+                    maxGreet=std::max(maxGreet,a.greet);
+                    check(a.greetPartner>=0&&a.greetPartner!=i,"greeting fish faces another fish");
+                    check(length(a.position-school.agents[a.greetPartner].position)>0.30,
+                          "greeting friends keep a little space");
+                }
+                check(a.position.x>=-3.41&&a.position.x<=3.41&&a.position.z>=-9.46&&a.position.z<=-2.54&&
+                      a.position.y>=-1.16&&a.position.y<=-.54,"greeting fish stays inside the pool");
+            }
+        }
+        check(sawGreeting,"passing Lovelings greet each other");
+        check(maxGreet<=1.0001,"greeting stays gentle");
+    }
+    {
         // Bad input is ignored or sanitized without creating invalid poses.
         LovelingSchool school;
         school.reset({std::nan(""),-.85,-6.8});

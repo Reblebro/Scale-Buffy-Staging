@@ -75,6 +75,14 @@ The shared `LovelingSchool` steers three fish at the fixed 120 Hz physics step:
   next, and the bold fish only dodges a real lunge. Each dodge fades within
   a second or two and has a short cooldown, so the school returns to its
   orbit.
+- A happy fish does an occasional happy barrel roll: one full roll on top of
+  its small banked lean, with a tiny hop up. Happiness rises during a calm
+  face-to-face visit or close play with the swimmer. The bold and friendly
+  fish reach it first; the shy fish stays reserved. A scare or lunge aborts
+  the roll, and a short cooldown keeps rolls occasional.
+- Two Lovelings that pass close greet each other: the nearer fish turns to its
+  friend for a moment, nods and wags a little harder before drifting back to
+  its orbit. A fish busy looking at the swimmer keeps facing the swimmer.
 - All fish keep personal space from the swimmer and from each other.
 - Soft pool walls and depth guards keep the school inside the water.
 - Heading turns at a bounded rate, and tail wag amplitude and speed follow
@@ -84,8 +92,9 @@ The shared `LovelingSchool` steers three fish at the fixed 120 Hz physics step:
 The steering is deterministic, sanitizes non-finite inputs, and does not touch
 the player physics or the shared water field. Tests cover calm visits with
 face-to-face heading, shy-fish restraint and warm-up, bounded head tilt,
-startle dodges that fade, and the bold fish leading a fast swimmer inside the
-pool.
+startle dodges that fade, happy barrel rolls that stay inside the pool and
+finish cleanly, friend greetings between passing fish, and the bold fish
+leading a fast swimmer inside the pool.
 
 ## Quest integration
 
