@@ -1,6 +1,6 @@
 # "god." ambient omens
 
-`src/god-omen.hpp` is a small portable module that decides when `"god."` makes an extra presence cue while stalking. It does not own audio playback or move the creature. `game-expedition.cpp` feeds it the current stalk state and passes any cue to the existing `witnessSound(pan, strength)` procedural sound.
+`src/god-omen.hpp` is a small portable module that decides when `"god."` makes an extra presence cue while stalking. It does not own audio playback or move the creature. `game-expedition.cpp` feeds it the current stalk state and passes any cue to `witnessOmenSound(kind, pan, strength)` on a separate mixer slot. The existing combat/stare cue keeps its own `witnessSound(pan, strength)`.
 
 ## Cue kinds
 
