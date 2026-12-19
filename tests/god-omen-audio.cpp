@@ -148,8 +148,16 @@ int main() {
             assert(tail[i*2]>=0.0f && tail[i*2]<=0.4f);
             assert(tail[i*2+1]<=0.0f && tail[i*2+1]>=-0.3f);
         }
-        assert(tail.front()>0.39f && tail.front()<0.4f);
+        // The tail starts at the next unplayed sample's full level (no step)
+        // and falls monotonically to zero.
+        assert(tail.front()==0.4f && tail[1]==-0.3f);
+        for(std::size_t i=1;i<120;i++) {
+            assert(tail[i*2]<=tail[(i-1)*2]);
+            assert(tail[i*2+1]>=tail[(i-1)*2+1]);
+        }
         assert(tail[tail.size()-2]==0.0f && tail[tail.size()-1]==0.0f);
+        const auto single=omen::fadeOutTail(stereo,500,2,1);
+        assert(single.size()==2 && single[0]==0.0f && single[1]==0.0f);
         const auto nearEnd=omen::fadeOutTail(stereo,1980,2,120);
         assert(nearEnd.size()==20);
         assert(nearEnd.back()==0.0f);

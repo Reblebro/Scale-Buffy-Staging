@@ -33,7 +33,9 @@ inline std::vector<float> fadeOutTail(const std::vector<float>& stereo,std::size
     const std::size_t count=std::min(available,std::size_t(frames));
     std::vector<float> tail(count*ch);
     for(std::size_t i=0;i<count;i++) {
-        const float gain=1.0f-float(i+1)/float(count);
+        // Start the fade at full amplitude so the cut joins the last played
+        // sample without a step, and end on zero.
+        const float gain=count>1?1.0f-float(i)/float(count-1):0.0f;
         for(std::size_t c=0;c<ch;c++)
             tail[i*ch+c]=stereo[position+i*ch+c]*gain;
     }
